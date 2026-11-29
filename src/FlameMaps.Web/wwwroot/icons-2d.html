@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Иконки монументов 2D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;500;700&display=swap">
+<style>
+  :root { --bg: #1b1916; --panel: #26231f; --panel2: #2f2b26; --line: #3a352e; --text: #e8e2d6; --dim: #a39a8b; --accent: #cd412b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 'Roboto Condensed', Arial, sans-serif; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 28px 16px 60px; }
+  h1 { margin: 0 0 4px; font-size: 30px; text-transform: uppercase; letter-spacing: .04em; }
+  h1 b { color: var(--accent); }
+  .lead { color: var(--dim); margin: 0 0 24px; max-width: 760px; }
+  section { background: var(--panel); border: 1px solid var(--line); margin-bottom: 22px; }
+  section > h2 { margin: 0; padding: 10px 16px; background: var(--panel2); border-bottom: 1px solid var(--line);
+    font-size: 15px; text-transform: uppercase; letter-spacing: .08em; color: #d9d1c3; }
+  section > .body { padding: 18px 16px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 18px; color: var(--dim); }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .legend i { width: 18px; height: 18px; display: inline-block; border: 2px solid #15130f; }
+
+  .glyph { display: block; overflow: visible; }
+  .glyph .g-o { stroke: #15130f; fill: none; stroke-linecap: round; stroke-linejoin: round; fill-rule: evenodd; }
+  .glyph path.g-o[fill] { fill: #15130f; }
+  .glyph .g-f { fill-rule: evenodd; }
+  .glyph .g-detail { fill: none; stroke: #15130f; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
+  .glyph .g-hl { fill: none; stroke: #fff; stroke-linecap: round; stroke-linejoin: round; opacity: .45; }
+  .flat .glyph .g-detail { opacity: 1; }
+
+  .compare { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+  .pair { background: var(--bg); border: 1px solid var(--line); padding: 12px; }
+  .pair .row { display: flex; justify-content: space-around; align-items: center; }
+  .pair .row div { text-align: center; color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  .pair .row svg { width: 104px; height: 104px; margin: 0 auto 6px; }
+  .pair .name { text-align: center; margin-top: 8px; font-weight: 500; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 12px; }
+  .card { background: var(--bg); border: 1px solid var(--line); padding: 14px 10px 10px; text-align: center; }
+  .card .big svg { width: 112px; height: 112px; margin: 0 auto; }
+  .card .sizes { display: flex; justify-content: center; align-items: flex-end; gap: 10px; margin: 12px 0 8px; min-height: 48px; }
+  .card .sizes svg { margin: 0 auto; }
+  .card .name { font-weight: 500; }
+  .card .zone { font-size: 12px; color: var(--dim); }
+
+  .mapstrip { display: flex; flex-wrap: wrap; gap: 14px; padding: 18px; border: 1px solid #15130f;
+    background: linear-gradient(135deg, #5d6b3c 0%, #6f7d45 30%, #b9a670 55%, #c9b98a 70%, #dfe5e6 100%); }
+  .mapstrip svg { width: 32px; height: 32px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.4)); }
+  .mapstrip.big svg { width: 44px; height: 44px; }
+  .note { color: var(--dim); font-size: 13px; margin: 10px 0 0; }
+  @media (max-width: 520px) { .grid { grid-template-columns: repeat(2, 1fr); } .pair .row svg { width: 84px; height: 84px; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="fm-shine" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".38"/>
+      <stop offset=".42" stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".58" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".32"/>
+    </linearGradient>
+    <linearGradient id="fm-mixed" x1="0" y1="0" x2="1" y2="1">
+      <stop offset=".5" stop-color="#d8432f"/>
+      <stop offset=".5" stop-color="#5fb83a"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<div class="wrap">
+  <h1>Иконки монументов · <b>2D</b></h1>
+  <p class="lead">Те же силуэты и та же схема «иконка в иконке», но плоские: сплошные цвета без объёмного блика
+    и световых бликов. Тёмные детали остаются, чтобы иконка не превращалась в пятно. Рисуется тем же кодом, что и на сайте (<code>icons.js</code>).</p>
+
+  <section>
+    <h2>Цвет внешнего силуэта</h2>
+    <div class="body legend" id="legend"></div>
+  </section>
+
+  <section>
+    <h2>Было 3D → стало 2D</h2>
+    <div class="body compare" id="compare"></div>
+  </section>
+
+  <section class="flat">
+    <h2>Все иконки 2D</h2>
+    <div class="body">
+      <div class="grid" id="grid"></div>
+      <p class="note">Под крупной иконкой: размеры 48, 32 и 24 px и внутренняя иконка без зоны (для списков и легенды).</p>
+    </div>
+  </section>
+
+  <section class="flat">
+    <h2>На карте: 32 px и 44 px</h2>
+    <div class="body">
+      <div class="mapstrip" id="strip32"></div>
+      <div class="mapstrip big" id="strip44" style="margin-top:12px"></div>
+    </div>
+  </section>
+</div>
+
+<script src="/icons.js"></script>
+<script>
+  // One sample per icon: [prefab used for matching, Russian name].
+  const SAMPLES = [
+    ['power_plant', 'Электростанция'], ['water_treatment', 'Водоочистная станция'], ['airfield', 'Аэропорт'],
+    ['launch_site', 'Космодром'], ['military_tunnel', 'Военные туннели'], ['trainyard', 'Ж/д депо'],
+    ['excavator', 'Гигантский экскаватор'], ['radtown', 'Радтаун'], ['arctic_research_base', 'Арктическая база'],
+    ['missile_silo', 'Ракетная шахта'], ['sphere_tank', 'Купол'], ['satellite_dish', 'Спутниковые тарелки'],
+    ['junkyard', 'Свалка'], ['sewer', 'Канализационный отвод'], ['ferry_terminal', 'Паромный терминал'],
+    ['harbor', 'Порт'], ['fishing_village', 'Рыбацкая деревня'], ['lighthouse', 'Маяк'],
+    ['oilrig', 'Нефтяная вышка'], ['underwater_lab', 'Подводная лаборатория'], ['compound', 'Город'],
+    ['bandit_town', 'Лагерь бандитов'], ['quarry_a sulfur', 'Серный карьер'], ['quarry_c stone', 'Каменный карьер'],
+    ['quarry_b hqm', 'Карьер МВК'], ['mining_outpost', 'Шахтёрский склад'], ['gas_station', 'Заправка'],
+    ['supermarket', 'Супермаркет'], ['warehouse', 'Склад'], ['stables_a ranch', 'Ранчо'],
+    ['stables_b large barn', 'Большой амбар'], ['apartment', 'Жилой комплекс'], ['cabin', 'Хижина'],
+    ['desert_military_base', 'Заброшенная военная база'], ['ziggurat', 'Зиккурат'], ['cave', 'Пещера'],
+    ['water_well', 'Колодец'], ['train_tunnel_entrance', 'Ж/д туннель'],
+  ].map(([prefab, ru]) => ({ prefab, name: prefab, ru }));
+
+  const svgAt = (m, size, opts) => monIcon(m, opts).replace('class="glyph"', `class="glyph" style="width:${size}px;height:${size}px"`);
+
+  document.getElementById('legend').innerHTML = Object.values(ZONES).map((z) =>
+    `<span><i style="background:${z.color.startsWith('url') ? 'linear-gradient(135deg,#d8432f 50%,#5fb83a 50%)' : z.color}"></i>${z.ru}</span>`).join('');
+
+  const COMPARE = ['harbor', 'oilrig', 'quarry_a sulfur', 'apartment', 'stables_a ranch', 'desert_military_base'];
+  document.getElementById('compare').innerHTML = COMPARE.map((p) => {
+    const m = SAMPLES.find((s) => s.prefab === p);
+    return `<div class="pair"><div class="row"><div>${monIcon(m)}3D</div><div class="flat">${monIcon(m, { flat: true })}2D</div></div><div class="name">${m.ru}</div></div>`;
+  }).join('');
+
+  document.getElementById('grid').innerHTML = SAMPLES.map((m) => `
+    <div class="card">
+      <div class="big">${svgAt(m, 112, { flat: true })}</div>
+      <div class="sizes">${svgAt(m, 48, { flat: true })}${svgAt(m, 32, { flat: true })}${svgAt(m, 24, { flat: true })}${svgAt(m, 24, { flat: true, zone: false })}</div>
+      <div class="name">${m.ru}</div>
+      <div class="zone">${ZONES[zoneOf(m)].ru}</div>
+    </div>`).join('');
+
+  document.getElementById('strip32').innerHTML = SAMPLES.map((m) => monIcon(m, { flat: true })).join('');
+  document.getElementById('strip44').innerHTML = SAMPLES.map((m) => monIcon(m, { flat: true })).join('');
+</script>
+</body>
+</html>

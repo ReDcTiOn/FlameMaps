@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Inspect / round-trip Rust .map files with the service's own reader (src/FlameMaps.Web/MapFile.cs). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\FlameMaps.Web\MapFile.cs" Link="MapFile.cs" />
+    <Compile Include="..\..\src\FlameMaps.Web\MonumentKit.cs" Link="MonumentKit.cs" />
+  </ItemGroup>
+</Project>

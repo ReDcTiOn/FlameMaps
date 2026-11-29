@@ -1,0 +1,5 @@
+.env
+**/bin
+**/obj
+*.map
+.claude/settings.local.json

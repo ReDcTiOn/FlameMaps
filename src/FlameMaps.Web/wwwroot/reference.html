@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlameMaps — референс в стиле Rust</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;500;700&family=Permanent+Marker&display=swap">
+<style>
+/* =====================================================================
+   Rust-style reference. Visual language: translucent grey panels over the
+   world, square inventory slots, condensed uppercase type, olive "craft"
+   green for primary actions, brick red for destructive ones.
+   ===================================================================== */
+:root {
+  --world: #15130f;
+  --panel: rgba(38, 36, 32, 0.86);
+  --panel-head: rgba(255, 255, 255, 0.045);
+  --panel-line: rgba(255, 255, 255, 0.06);
+  --slot: rgba(255, 255, 255, 0.085);
+  --slot-hover: rgba(255, 255, 255, 0.15);
+  --slot-sel: rgba(84, 138, 186, 0.55);
+  --text: #e6ded4;
+  --text-2: #b3aa9f;
+  --muted: #7d766d;
+  --green: #6c8a37;
+  --green-hi: #7f9e44;
+  --green-text: #dcebc0;
+  --red: #9e3a2a;
+  --red-hi: #b44532;
+  --red-text: #f5cbc2;
+  --brand: #cd412b;
+  --blue: #5a8bb5;
+  --yellow: #d8b23c;
+  --cond: #8ab04a;
+  --font: "Roboto Condensed", "Arial Narrow", sans-serif;
+  --marker: "Permanent Marker", cursive;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--world); color: var(--text); font: 15px/1.35 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+.noise {
+  background-image:
+    radial-gradient(ellipse at 50% 30%, rgba(120, 100, 70, .18), transparent 60%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.up { text-transform: uppercase; letter-spacing: .03em; }
+svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; flex: none; }
+
+/* ---------- Building blocks ---------- */
+.panel { background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.panel-head {
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+  background: var(--panel-head); border-bottom: 1px solid var(--panel-line);
+  font-weight: 700; font-size: 17px; text-transform: uppercase; letter-spacing: .03em;
+}
+.panel-head .sub { margin-left: auto; font-weight: 400; font-size: 13px; color: var(--muted); }
+.panel-body { padding: 12px; }
+
+.slot {
+  position: relative; width: 72px; height: 72px; background: var(--slot);
+  display: grid; place-items: center; overflow: hidden; cursor: pointer; transition: background .12s;
+}
+.slot:hover { background: var(--slot-hover); }
+.slot.sel { background: var(--slot-sel); }
+.slot img { width: 60px; height: 60px; object-fit: cover; }
+.slot .amt { position: absolute; right: 4px; bottom: 2px; font-size: 13px; font-weight: 700; text-shadow: 0 1px 2px #000; }
+.slot .cond { position: absolute; left: 0; bottom: 0; width: 4px; background: var(--cond); }
+.slot.empty { cursor: default; }
+.slot.empty:hover { background: var(--slot); }
+.slot .craft { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(108, 138, 55, .55); }
+.slot .timer { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 700; font-size: 17px; text-shadow: 0 1px 3px #000; }
+.slot .q { position: absolute; left: 4px; top: 2px; font-size: 12px; color: var(--text-2); font-weight: 700; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 18px;
+  border: 0; font: 700 16px var(--font); text-transform: uppercase; letter-spacing: .04em; cursor: pointer;
+  background: rgba(255,255,255,.1); color: var(--text); transition: background .12s, filter .12s;
+}
+.btn:hover { background: rgba(255,255,255,.17); }
+.btn.green { background: var(--green); color: var(--green-text); }
+.btn.green:hover { background: var(--green-hi); }
+.btn.red { background: var(--red); color: var(--red-text); }
+.btn.red:hover { background: var(--red-hi); }
+.btn.big { height: 52px; font-size: 20px; width: 100%; }
+.btn.sm { height: 32px; font-size: 14px; padding: 0 12px; }
+
+.input {
+  display: flex; align-items: center; height: 40px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.07);
+}
+.input span { padding: 0 10px; color: var(--muted); font-weight: 700; font-size: 13px; text-transform: uppercase; }
+.input input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: none; color: var(--text); font: 500 17px var(--font); letter-spacing: .04em; }
+.input:focus-within { border-color: rgba(84, 138, 186, .8); }
+.input .dice { width: 40px; height: 38px; border: 0; background: rgba(255,255,255,.07); color: var(--text-2); display: grid; place-items: center; cursor: pointer; }
+.input .dice:hover { background: rgba(255,255,255,.14); color: var(--text); }
+
+.label { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 6px; }
+
+/* ---------- Screen mockup ---------- */
+.screen-wrap { padding: 28px 28px 8px; }
+.caption { font: 700 13px var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; display: flex; gap: 12px; align-items: center; }
+.caption::after { content: ""; flex: 1; height: 1px; background: rgba(255,255,255,.08); }
+.screen {
+  position: relative; height: 860px; overflow: hidden; border: 1px solid rgba(255,255,255,.06);
+  display: grid; grid-template-columns: 340px 1fr 360px; gap: 14px; padding: 14px;
+}
+.screen::before {
+  content: ""; position: absolute; inset: 0; z-index: 0;
+  background: radial-gradient(ellipse at 50% 45%, rgba(60, 52, 40, .5), rgba(10, 9, 7, .95) 75%);
+}
+.screen > * { position: relative; z-index: 1; }
+.col { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+
+.brandbar { display: flex; align-items: center; gap: 12px; padding: 4px 2px 2px; }
+.brand-mark { width: 38px; height: 38px; background: var(--brand); display: grid; place-items: center; color: #2a0b05; clip-path: polygon(0 0, 100% 0, 100% 78%, 78% 100%, 0 100%); }
+.brand-mark svg.i { width: 22px; height: 22px; stroke-width: 2.4; }
+.brand-name { font-weight: 700; font-size: 28px; letter-spacing: .06em; text-transform: uppercase; line-height: 1; }
+.brand-name small { display: block; font-size: 12px; letter-spacing: .2em; color: var(--muted); font-weight: 500; margin-top: 3px; }
+
+.grid-slots { display: grid; grid-template-columns: repeat(4, 72px); gap: 6px; }
+.size-slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.size-slot { height: 54px; background: var(--slot); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+.size-slot b { font-size: 19px; }
+.size-slot small { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.size-slot:hover { background: var(--slot-hover); }
+.size-slot.sel { background: var(--slot-sel); }
+.size-slot.sel small { color: var(--text-2); }
+.queue { display: flex; gap: 6px; align-items: center; margin-top: 12px; }
+.queue .slot { width: 56px; height: 56px; }
+.queue .slot img { width: 46px; height: 46px; }
+.queue-info { flex: 1; font-size: 13px; color: var(--text-2); }
+.queue-info b { display: block; color: var(--text); font-size: 15px; }
+
+/* Map (G screen) */
+.mapview { display: flex; flex-direction: column; min-height: 0; }
+.map-frame { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; background: rgba(0,0,0,.35); overflow: hidden; }
+.map-box { position: relative; height: 100%; aspect-ratio: 1; max-width: 100%; }
+.map-box img { width: 100%; height: 100%; display: block; filter: saturate(.92) contrast(1.03); }
+.map-grid { position: absolute; }
+.map-grid .ln { position: absolute; background: rgba(0,0,0,.28); }
+.map-grid .lb { position: absolute; font: 700 10px var(--font); color: rgba(255,255,255,.75); text-shadow: 0 0 2px #000, 0 0 2px #000; padding: 2px 3px; }
+.mon { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.mon i { width: 14px; height: 14px; background: #f1ece4; border: 2px solid #1b1915; transform: rotate(45deg); box-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.mon i.safe { background: #9bc45a; }
+.mon i.sea { background: #79acd6; }
+.mon span { font: 700 12px var(--font); text-transform: uppercase; letter-spacing: .03em; color: #fff; text-shadow: 0 0 3px #000, 0 1px 2px #000; transform: translateX(4px); }
+.map-tools { position: absolute; top: 10px; left: 10px; display: flex; gap: 4px; }
+.map-tools .tg { height: 30px; padding: 0 10px; display: flex; align-items: center; gap: 6px; background: rgba(30,28,25,.85); font: 700 13px var(--font); text-transform: uppercase; letter-spacing: .04em; color: var(--text-2); }
+.map-tools .tg.on { background: var(--slot-sel); color: var(--text); }
+.map-cursor { position: absolute; left: 10px; bottom: 10px; background: rgba(30,28,25,.88); padding: 5px 10px; font-weight: 700; font-size: 14px; }
+.map-cursor b { color: var(--yellow); margin-right: 8px; }
+.map-note { position: absolute; right: 22px; top: 14px; font: 22px var(--marker); color: #f3e6c8; transform: rotate(-4deg); text-shadow: 0 2px 4px rgba(0,0,0,.7); }
+
+/* Item info */
+.info-hero { display: grid; grid-template-columns: 96px 1fr; gap: 12px; }
+.info-hero .slot { width: 96px; height: 96px; }
+.info-hero .slot img { width: 84px; height: 84px; }
+.info-hero h2 { margin: 0; font-size: 26px; line-height: 1.05; letter-spacing: .02em; }
+.info-hero p { margin: 6px 0 0; color: var(--text-2); font-size: 14px; }
+.tabs { display: flex; gap: 4px; margin: 14px 0 12px; }
+.tabs button { flex: 1; height: 32px; border: 0; background: rgba(255,255,255,.06); color: var(--text-2); font: 700 14px var(--font); text-transform: uppercase; letter-spacing: .04em; cursor: pointer; }
+.tabs button.on { background: var(--slot-sel); color: var(--text); }
+.stats { display: flex; flex-direction: column; gap: 9px; }
+.stat { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; font-size: 15px; }
+.stat .k { color: var(--text-2); text-transform: uppercase; font-size: 13px; font-weight: 700; letter-spacing: .04em; }
+.stat .v { font-weight: 700; }
+.stat .bar { grid-column: 1 / -1; height: 6px; background: rgba(0,0,0,.4); }
+.stat .bar i { display: block; height: 100%; }
+.biomes { display: flex; height: 12px; margin: 6px 0 4px; }
+.biomes i { display: block; height: 100%; }
+.biome-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--text-2); }
+.biome-legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 5px; background: var(--c); }
+.cfg { margin-top: 12px; background: rgba(0,0,0,.4); padding: 10px 12px; font: 500 14px/1.6 "Consolas", monospace; color: var(--text-2); }
+.cfg b { color: var(--yellow); font-weight: 600; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 12px; }
+.actions .btn.green { grid-column: 1 / -1; }
+
+/* Toasts (gather notifications) and vitals */
+.hud-br { position: absolute; right: 14px; bottom: 14px; z-index: 3; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; width: 240px; }
+.toast { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; background: rgba(38,36,32,.9); padding: 0 10px; font-weight: 700; font-size: 15px; text-transform: uppercase; letter-spacing: .02em; }
+.toast .plus { color: #a9d05e; }
+.toast .minus { color: #e07a64; }
+.toast .ic { margin-left: auto; width: 24px; height: 24px; display: grid; place-items: center; background: rgba(255,255,255,.08); }
+.vital { display: flex; align-items: center; width: 100%; height: 26px; background: rgba(38,36,32,.9); gap: 0; }
+.vital .ic { width: 26px; height: 26px; display: grid; place-items: center; color: var(--text-2); }
+.vital .ic svg.i { width: 15px; height: 15px; }
+.vital .track { flex: 1; height: 100%; position: relative; background: rgba(0,0,0,.25); }
+.vital .track i { position: absolute; left: 0; top: 0; bottom: 0; }
+.vital .track span { position: absolute; left: 8px; top: 0; bottom: 0; display: flex; align-items: center; font-weight: 700; font-size: 14px; text-shadow: 0 1px 2px rgba(0,0,0,.7); }
+
+/* ---------- Style guide ---------- */
+.guide { padding: 20px 28px 60px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.guide .panel { min-width: 0; }
+.swatches { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sw { display: flex; gap: 10px; align-items: center; }
+.sw i { width: 42px; height: 42px; flex: none; border: 1px solid rgba(255,255,255,.08); }
+.sw b { display: block; font-size: 14px; text-transform: uppercase; letter-spacing: .03em; }
+.sw small { color: var(--muted); font: 12px Consolas, monospace; }
+.type-row { display: flex; flex-direction: column; gap: 10px; }
+.type-row .t1 { font-size: 34px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; line-height: 1; }
+.type-row .t2 { font-size: 20px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.type-row .t3 { font-size: 15px; color: var(--text-2); }
+.type-row .t4 { font: 24px var(--marker); color: #f3e6c8; }
+.type-row small { color: var(--muted); font-size: 12px; }
+.comp { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.notes { margin: 0; padding-left: 18px; color: var(--text-2); font-size: 14px; display: flex; flex-direction: column; gap: 6px; }
+.notes b { color: var(--text); }
+</style>
+</head>
+<body class="noise">
+
+<div class="screen-wrap">
+  <p class="caption">1 · Главный экран</p>
+  <div class="screen noise">
+
+    <!-- LEFT: brand, inventory of maps, crafting -->
+    <div class="col">
+      <div class="brandbar">
+        <div class="brand-mark"><svg class="i" viewBox="0 0 24 24"><path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-7 0 3 1.5 4 3 4-1-3 0-6 0-9z"/></svg></div>
+        <div class="brand-name">FlameMaps<small>генератор карт</small></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">Карты<span class="sub">2 / 16</span></div>
+        <div class="panel-body">
+          <div class="grid-slots" id="inv"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">Создание карты</div>
+        <div class="panel-body">
+          <p class="label">Сид</p>
+          <div class="input"><span>#</span><input value="" placeholder="СЛУЧАЙНЫЙ"><button class="dice" title="Случайный"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16"/><path d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01" stroke-width="3"/></svg></button></div>
+          <p class="label" style="margin-top:12px">Размер</p>
+          <div class="size-slots">
+            <div class="size-slot"><b>3000</b><small>малая</small></div>
+            <div class="size-slot sel"><b>3500</b><small>средняя</small></div>
+            <div class="size-slot"><b>4000</b><small>станд.</small></div>
+            <div class="size-slot"><b>4500</b><small>большая</small></div>
+          </div>
+          <div style="margin-top:14px"><button class="btn green big">Сгенерировать</button></div>
+          <div class="queue">
+            <div class="slot"><div class="craft" style="height:62%"></div><div class="timer">1:38</div></div>
+            <div class="slot"><span class="q">2</span><svg class="i" viewBox="0 0 24 24" style="color:var(--muted)"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></div>
+            <div class="queue-info"><b>Генерация 62%</b>Обработка мира · ещё 1 в очереди</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CENTER: map screen -->
+    <div class="panel mapview">
+      <div class="panel-head">Карта · 3500 · 12345<span class="sub">навмеш готов · 4:04</span></div>
+      <div class="map-frame">
+        <div class="map-box" id="mapBox">
+          <img src="/files/3500-12345/map.jpg" alt="">
+          <div class="map-grid" id="grid"></div>
+        </div>
+        <div class="map-tools">
+          <div class="tg on"><svg class="i" viewBox="0 0 24 24"><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>Сетка</div>
+          <div class="tg on"><svg class="i" viewBox="0 0 24 24"><path d="M12 3 21 12 12 21 3 12z"/></svg>Монументы</div>
+          <div class="tg"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"/></svg>Подписи</div>
+        </div>
+        <div class="map-cursor"><b>N15</b>412, −188</div>
+        <div class="map-note">сюда спавн!</div>
+      </div>
+    </div>
+
+    <!-- RIGHT: item info -->
+    <div class="col">
+      <div class="panel" style="flex:1; display:flex; flex-direction:column">
+        <div class="panel-head">Информация</div>
+        <div class="panel-body" style="flex:1">
+          <div class="info-hero">
+            <div class="slot sel"><img src="/files/3500-12345/thumb.jpg" alt=""><span class="cond" style="height:58%"></span></div>
+            <div>
+              <h2 class="up">Сид 12345</h2>
+              <p>Процедурная карта 3500 м. Суша 6,5 км², 35 монументов. Сгенерирована 4 минуты назад.</p>
+            </div>
+          </div>
+          <div class="tabs"><button class="on">Обзор</button><button>Монументы</button><button>Объекты</button></div>
+          <div class="stats">
+            <div class="stat"><span class="k">Деревья</span><span class="v">26 917</span><span class="bar"><i style="width:62%;background:var(--cond)"></i></span></div>
+            <div class="stat"><span class="k">Кусты</span><span class="v">8 939</span><span class="bar"><i style="width:34%;background:var(--cond)"></i></span></div>
+            <div class="stat"><span class="k">Скалы и камни</span><span class="v">15 540</span><span class="bar"><i style="width:48%;background:var(--yellow)"></i></span></div>
+            <div class="stat"><span class="k">Нагрузка на FPS</span><span class="v">8 218 / км²</span><span class="bar"><i style="width:55%;background:var(--brand)"></i></span></div>
+          </div>
+          <p class="label" style="margin-top:14px">Биомы</p>
+          <div class="biomes"><i style="width:29%;background:#d6b46c"></i><i style="width:25%;background:#6a9a4c"></i><i style="width:19%;background:#8c9a86"></i><i style="width:17%;background:#dde4e6"></i><i style="width:10%;background:#3a8a5a"></i></div>
+          <div class="biome-legend"><span style="--c:#d6b46c">Пустыня 29%</span><span style="--c:#6a9a4c">Лес 25%</span><span style="--c:#8c9a86">Тундра 19%</span><span style="--c:#dde4e6">Снег 17%</span><span style="--c:#3a8a5a">Джунгли 10%</span></div>
+          <div class="cfg"><b>server.seed</b> 12345<br><b>server.worldsize</b> 3500</div>
+          <div class="actions">
+            <button class="btn green">Скачать .map · 39 МБ</button>
+            <button class="btn sm">Скопировать</button>
+            <button class="btn sm red">Удалить</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HUD: notifications + server vitals -->
+    <div class="hud-br" style="right: 388px">
+      <div class="toast"><span class="plus">+1</span> Карта готова<span class="ic"><svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M5 12l5 5 9-10"/></svg></span></div>
+      <div class="toast"><span class="minus">−1</span> Карта удалена<span class="ic"><svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div>
+      <div class="vital"><span class="ic"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10"/><path d="M7 7V4M12 7V4M17 7V4"/></svg></span><span class="track"><i style="width:29%;background:#5d8a3c"></i><span>RAM 4,4 / 15 ГБ</span></span></div>
+      <div class="vital"><span class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M4 12h4l2-6 4 12 2-6h4"/></svg></span><span class="track"><i style="width:62%;background:#3f78a8"></i><span>Генерация 62%</span></span></div>
+      <div class="vital"><span class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span><span class="track"><i style="width:20%;background:#b9772d"></i><span>Очередь 1</span></span></div>
+    </div>
+  </div>
+</div>
+
+<p class="caption" style="margin: 18px 28px 0">2 · Стиль: цвета, шрифты, элементы</p>
+<div class="guide">
+  <div class="panel">
+    <div class="panel-head">Палитра</div>
+    <div class="panel-body swatches">
+      <div class="sw"><i style="background:rgba(38,36,32,.86)"></i><div><b>Панель</b><small>rgba(38,36,32,.86) + blur</small></div></div>
+      <div class="sw"><i style="background:rgba(255,255,255,.085)"></i><div><b>Слот</b><small>#fff 8.5%</small></div></div>
+      <div class="sw"><i style="background:#548aba"></i><div><b>Выбрано</b><small>#548ABA 55%</small></div></div>
+      <div class="sw"><i style="background:#6c8a37"></i><div><b>Действие</b><small>#6C8A37</small></div></div>
+      <div class="sw"><i style="background:#9e3a2a"></i><div><b>Опасно</b><small>#9E3A2A</small></div></div>
+      <div class="sw"><i style="background:#cd412b"></i><div><b>Бренд</b><small>#CD412B</small></div></div>
+      <div class="sw"><i style="background:#e6ded4"></i><div><b>Текст</b><small>#E6DED4</small></div></div>
+      <div class="sw"><i style="background:#d8b23c"></i><div><b>Акцент</b><small>#D8B23C</small></div></div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-head">Шрифты</div>
+    <div class="panel-body type-row">
+      <div><div class="t1">Заголовок</div><small>Roboto Condensed Bold, капс</small></div>
+      <div><div class="t2">Заголовок панели</div><small>Roboto Condensed Bold 17–20 px</small></div>
+      <div><div class="t3">Обычный текст и описания — Roboto Condensed Regular, тёплый серый.</div></div>
+      <div><div class="t4">заметки на карте</div><small>Permanent Marker — только для пометок</small></div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-head">Элементы</div>
+    <div class="panel-body" style="display:flex;flex-direction:column;gap:12px">
+      <div class="comp"><button class="btn green">Создать</button><button class="btn">Отмена</button><button class="btn red">Удалить</button></div>
+      <div class="comp">
+        <div class="slot"><img src="/files/3500-931057355/thumb.jpg" alt=""><span class="amt">3500</span><span class="cond" style="height:80%"></span></div>
+        <div class="slot sel"><img src="/files/3500-12345/thumb.jpg" alt=""><span class="amt">3500</span><span class="cond" style="height:58%"></span></div>
+        <div class="slot"><div class="craft" style="height:40%"></div><div class="timer">2:41</div></div>
+        <div class="slot empty"></div>
+      </div>
+      <ul class="notes">
+        <li><b>Без скруглений</b>: всё прямоугольное, как в инвентаре игры</li>
+        <li><b>Полоска слева</b> у карты — «лёгкость» (меньше нагрузка = длиннее)</li>
+        <li><b>Прогресс генерации</b> — как крафт: заливка снизу и таймер</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+// Inventory: real maps first, then empty slots to fill a 4×6 grid.
+const inv = document.getElementById('inv');
+const maps = [
+  { id: '3500-12345', size: 3500, cond: 58, sel: true },
+  { id: '3500-931057355', size: 3500, cond: 80 },
+];
+let html = maps.map((m) => `<div class="slot ${m.sel ? 'sel' : ''}"><img src="/files/${m.id}/thumb.jpg" alt=""><span class="amt">${m.size}</span><span class="cond" style="height:${m.cond}%"></span></div>`).join('');
+html += '<div class="slot"><div class="craft" style="height:62%"></div><div class="timer">1:38</div></div>';
+for (let i = maps.length + 1; i < 16; i++) html += '<div class="slot empty"></div>';
+inv.innerHTML = html;
+
+// Map: in-game style grid + monuments from the real export.
+(async () => {
+  const meta = await (await fetch('/files/3500-12345/map.json')).json();
+  const { width: W, mapRes, margin } = meta.image;
+  const size = meta.size;
+  const grid = document.getElementById('grid');
+  const pct = (v) => (v / W) * 100 + '%';
+  grid.style.left = grid.style.top = pct(margin);
+  grid.style.width = grid.style.height = pct(mapRes);
+  const n = Math.floor(size / 146.3);
+  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const col = (i) => (i < 26 ? A[i] : A[Math.floor(i / 26) - 1] + A[i % 26]);
+  let g = '';
+  for (let i = 0; i <= n; i++) {
+    const p = (i / n) * 100;
+    g += `<div class="ln" style="left:${p}%;top:0;bottom:0;width:1px"></div><div class="ln" style="top:${p}%;left:0;right:0;height:1px"></div>`;
+  }
+  for (let c = 0; c < n; c++) for (let r = 0; r < n; r++) if ((c + r) % 3 === 0) g += `<div class="lb" style="left:${(c / n) * 100}%;top:${(r / n) * 100}%">${col(c)}${r}</div>`;
+  grid.innerHTML = g;
+
+  const box = document.getElementById('mapBox');
+  const pick = ['Аэродром', 'Космодром', 'Аванпост', 'Лагерь бандитов', 'Электростанция', 'Военный тоннель', 'Порт', 'Свалка', 'Подводная лаборатория', 'Ракетная пусковая шахта'];
+  const shown = new Set();
+  for (const m of meta.monuments) {
+    const name = m.names?.ru;
+    if (!m.showOnMap || !name) continue;
+    const label = pick.includes(name) && !shown.has(name);
+    if (label) shown.add(name);
+    const px = margin + ((m.x + size / 2) * mapRes) / size;
+    const py = margin + ((size / 2 - m.z) * mapRes) / size;
+    const cls = /compound|bandit/.test(m.prefab) ? 'safe' : /harbor|fishing|lighthouse|ferry|oilrig|underwater/.test(m.prefab) ? 'sea' : '';
+    box.insertAdjacentHTML('beforeend', `<div class="mon" style="left:${pct(px)};top:${pct(py)}"><i class="${cls}"></i>${label ? `<span>${name}</span>` : ''}</div>`);
+  }
+})();
+</script>
+</body>
+</html>

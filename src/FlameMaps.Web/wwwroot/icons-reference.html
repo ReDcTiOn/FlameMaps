@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlameMaps — референс иконок «иконка в иконке»</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;500;700&display=swap">
+<style>
+  :root { --text: #e6ded4; --text-2: #b3aa9f; --muted: #7d766d; --panel: rgba(38,36,32,.9); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #15130f; color: var(--text); font: 15px/1.4 "Roboto Condensed", "Arial Narrow", sans-serif; padding: 24px 28px 60px; }
+  h1 { margin: 0 0 4px; font-size: 32px; text-transform: uppercase; letter-spacing: .04em; color: rgba(230,222,212,.5); }
+  h2 { margin: 28px 0 10px; font-size: 14px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); display: flex; gap: 12px; align-items: center; }
+  h2::after { content: ""; flex: 1; height: 1px; background: rgba(255,255,255,.08); }
+  p.lead { margin: 0; color: var(--text-2); max-width: 920px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .legend div { display: flex; align-items: center; gap: 10px; background: var(--panel); padding: 8px 12px; }
+  .legend i { width: 24px; height: 24px; display: block; }
+  .legend b { text-transform: uppercase; letter-spacing: .04em; }
+  .legend span { color: var(--text-2); font-size: 13.5px; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+  .card { background: var(--panel); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .card-head b { font-size: 18px; text-transform: uppercase; letter-spacing: .03em; }
+  .zone { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; padding: 2px 7px; white-space: nowrap; }
+  .zone.pvp { background: rgba(216,67,47,.25); color: #f3b3a6; }
+  .zone.safe { background: rgba(95,184,58,.25); color: #cdeeb8; }
+  .zone.mixed { background: linear-gradient(90deg, rgba(216,67,47,.3) 50%, rgba(95,184,58,.3) 50%); color: var(--text); }
+  .big { display: flex; gap: 16px; align-items: flex-end; justify-content: center; padding: 6px 0; }
+  .big figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .big figcaption { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .big .glyph.x4 { width: 112px; height: 112px; }
+  .big .glyph.x2 { width: 56px; height: 56px; }
+  .big .glyph.x1 { width: 30px; height: 30px; }
+  .terrains { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .terrains div { height: 50px; display: grid; place-items: center; background-image: url('/p/MTJ5XPCDsLSm/map.jpg'); background-size: 2625px; }
+  .terrains .glyph { width: 30px; height: 30px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+  .tl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; font-size: 11px; color: var(--muted); text-transform: uppercase; text-align: center; letter-spacing: .05em; }
+  .note { font-size: 13px; color: var(--text-2); margin: 0; }
+  .gap-ok { font-size: 12px; color: #a9d05e; text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
+
+  .maps { display: grid; grid-template-columns: auto auto; gap: 14px; align-items: start; }
+  .mapbox { position: relative; background-image: url('/p/MTJ5XPCDsLSm/map.jpg'); background-repeat: no-repeat; box-shadow: 0 0 0 1px rgba(255,255,255,.06); }
+  .pin { position: absolute; transform: translate(-50%, -50%); }
+  .pin .glyph { width: 32px; height: 32px; display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,.65)); }
+  .pin span { position: absolute; left: 36px; top: 50%; transform: translateY(-50%); white-space: nowrap; font-weight: 700; font-size: 12.5px; text-transform: uppercase; letter-spacing: .03em; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+  .cap { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-top: 6px; }
+
+  .variants { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+  .variants .card { align-items: center; text-align: center; }
+
+  .glyph { overflow: visible; }
+  .glyph .out { fill: #15130f; stroke: #15130f; stroke-width: 3.2; stroke-linejoin: round; fill-rule: evenodd; }
+  .glyph .f { fill-rule: evenodd; }
+  .glyph .in-out { fill: #15130f; stroke: #15130f; stroke-width: 3; stroke-linejoin: round; fill-rule: evenodd; }
+  .glyph .s-out { fill: none; stroke: #15130f; stroke-linecap: round; stroke-linejoin: round; }
+  .glyph .s { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .glyph .detail { fill: none; stroke: #15130f; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
+  .glyph .hl { fill: none; stroke: #fff; stroke-linecap: round; stroke-linejoin: round; opacity: .45; }
+</style>
+</head>
+<body>
+  <!-- Shared light/shade overlay: top-left lit, bottom-right in shadow (gives the flat icons volume). -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+    <linearGradient id="fm-shine" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".38"/>
+      <stop offset=".42" stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".58" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".32"/>
+    </linearGradient>
+  </defs></svg>
+
+  <h1>Иконки «иконка в иконке» · v2</h1>
+  <p class="lead">Внешний силуэт — тип зоны (красный — PvP, зелёный — безопасная, красно-зелёный — смешанная), внутри та же иконка своего цвета. Теперь внешняя иконка — тот же силуэт, равномерно «раздутый» на одинаковую толщину: полоска цвета зоны одной ширины по всему контуру, внутренняя иконка не может коснуться края и остаётся крупной даже у тонких фигур. Добавлены объём (свет и тень) и детали: кабина и двигатели у самолёта, глазницы и зубы у черепа, жабры и чешуя у рыбы, раскосы у вышки, кант у щита, этажи у здания.</p>
+
+  <div class="legend">
+    <div><i id="lgPvp"></i><b>PvP-зона</b><span>можно убивать</span></div>
+    <div><i id="lgSafe"></i><b>Безопасная зона</b><span>город, турели, без боя</span></div>
+    <div><i id="lgMixed"></i><b>Смешанная</b><span>часть монумента — мирная</span></div>
+  </div>
+
+  <h2>Иконки</h2>
+  <div class="cards" id="cards"></div>
+
+  <h2>На карте</h2>
+  <div class="maps">
+    <div><div class="mapbox" id="mapWhole"></div><div class="cap">Вся карта — так видно при открытии</div></div>
+    <div><div class="mapbox" id="mapZoom"></div><div class="cap">Приближение — центр карты</div></div>
+  </div>
+
+  <h2>Варианты для смешанной зоны</h2>
+  <div class="variants" id="variants"></div>
+
+<script>
+/* Detailed silhouettes in a 24×24 box.
+   d: the shape (evenodd: holes such as eye sockets show the colour beneath);
+   detail: dark lines drawn over the inner icon; hl: light highlight lines; stroke: line icon. */
+const G = {
+  bolt: {
+    theme: '#ffd23f',
+    d: 'M13.5 1.5 4 14h6.5L9 22.5 20 9.5h-6.5z',
+    detail: 'M12.4 4.6 7.6 11.6M11.6 19.4l5.6-7.2', dw: 1.1,
+    hl: 'M12.2 3.4 5.8 12.4', hw: 1.2,
+  },
+  plane: {
+    theme: '#f1ece4',
+    d: 'M12 1.5c1 0 1.6 1.1 1.6 2.6v4.6l8.4 4.8v2.6l-8.4-2.6v4.7l2.7 2v2.1L12 21.2l-4.3 1.1v-2.1l2.7-2v-4.7L2 16.1v-2.6l8.4-4.8V4.1c0-1.5.6-2.6 1.6-2.6z',
+    detail: 'M11.2 4.8h1.6M5.4 14.1l5-2.8M18.6 14.1l-5-2.8M10.4 19.7h3.2M12 7v10', dw: 1, dots: 'M7 13.9h.01M17 13.9h.01', dotw: 2.4,
+  },
+  shield: {
+    theme: '#9bd25a',
+    d: 'M12 1.5l9.2 3.6v6.6c0 5.8-4.1 9.5-9.2 10.8-5.1-1.3-9.2-5-9.2-10.8V5.1z',
+    detail: 'M12 3.9l7 2.7v5.1c0 4.5-3.1 7.4-7 8.5-3.9-1.1-7-4-7-8.5V6.6zM8.4 12.1l2.6 2.6 4.6-4.8', dw: 1.1,
+    hl: 'M5 6.4l5.4-2.1', hw: 1.2,
+  },
+  skull: {
+    theme: '#e8e2d6',
+    d: 'M12 1.5a8.5 8.5 0 0 1 8.5 8.5v4.2l-2 1.6v4.7h-3.3v-2.1h-2v2.1h-2.4v-2.1h-2v2.1H5.5v-4.7l-2-1.6V10A8.5 8.5 0 0 1 12 1.5z'
+      + 'M8.9 8.3a2.1 2.1 0 1 0 0 4.2 2.1 2.1 0 0 0 0-4.2zM15.1 8.3a2.1 2.1 0 1 0 0 4.2 2.1 2.1 0 0 0 0-4.2zM12 13.2l-1.2 2.2h2.4z',
+    detail: 'M14.6 2.4 13.7 4.6l1.1 1.1M5.5 15.8h13', dw: 1,
+    hl: 'M6.4 6.2a7 7 0 0 1 3-2.6', hw: 1.1,
+  },
+  fish: {
+    theme: '#79c0ff',
+    d: 'M1.5 12c3.2-5 9.3-7 14.5-3.2L22.5 4.5v15L16 15.2C10.8 19 4.7 17 1.5 12zm6.3-1.4a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z',
+    detail: 'M10.1 8.4c1.3 2.2 1.3 5 0 7.2M16 9v6M12.4 10.4c.9.6.9 2.6 0 3.2M14.2 10.6c.7.5.7 2.3 0 2.8M19 8.6l1.6 1M19 15.4l1.6-1', dw: 1,
+    hl: 'M4.6 10.2c2.4-2.4 5.6-3.5 8.8-2.8', hw: 1.1,
+  },
+  building: {
+    theme: '#c9c2b5',
+    d: 'M4.5 1.5h15v21h-15zM7.5 4.5v2.5h3V4.5zm6 0v2.5h3V4.5zm-6 4.5v2.5h3V9zm6 0v2.5h3V9zm-6 4.5V16h3v-2.5zm6 0V16h3v-2.5zM10 18.5v4h4v-4z',
+    detail: 'M4.5 8h15M4.5 12.5h15M4.5 17h15M12 1.5v2', dw: .8,
+    hl: 'M5.6 2.6h12.8', hw: 1,
+  },
+  derrick: {
+    theme: '#e0a83a', stroke: true,
+    d: 'M7.5 22 12 2l4.5 20M9.3 15h5.4M10.5 9h3M3.5 22h17M9.3 15l3.9-6M14.7 15l-3.9-6M8.4 19h7.2M10.9 2.6h2.2',
+  },
+};
+const ZONE = { pvp: '#d8432f', safe: '#5fb83a' };
+const GAP = 1.15;          // zone-coloured margin kept around the inner icon, in 24-box units
+const INNER_OUTLINE = 1.5; // half the inner icon's dark outline (in its own units)
+
+/* Where and how big the inner icon may be: find the "thickest" point of the shape (the farthest from its edge),
+   scale the copy around it and take the largest scale whose copy — with its outline and the margin — still
+   lies completely inside the outer shape. */
+const FIT = {};
+function fitInner(key) {
+  if (FIT[key]) return FIT[key];
+  const g = G[key], R = 240, k = R / 24;
+  const cv = document.createElement('canvas'); cv.width = cv.height = R;
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  const path = new Path2D(g.d);
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  ctx.fill(path, 'evenodd');
+  const a = ctx.getImageData(0, 0, R, R).data;
+  const inside = new Uint8Array(R * R);
+  for (let i = 0; i < R * R; i++) inside[i] = a[i * 4 + 3] > 200 ? 1 : 0;
+
+  // Distance to the edge (multi-source BFS from the outside), its maximum is the pole of the shape.
+  const dist = new Int32Array(R * R).fill(-1), q = [];
+  for (let i = 0; i < R * R; i++) if (!inside[i]) { dist[i] = 0; q.push(i); }
+  for (let h = 0; h < q.length; h++) {
+    const i = q[h], x = i % R, y = (i / R) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= R || ny >= R) continue;
+      const n = ny * R + nx;
+      if (dist[n] < 0) { dist[n] = dist[i] + 1; q.push(n); }
+    }
+  }
+  let best = 0, pole = 0;
+  for (let i = 0; i < R * R; i++) if (dist[i] > best) { best = dist[i]; pole = i; }
+  const px = (pole % R + 0.5) / k, py = (((pole / R) | 0) + 0.5) / k;
+
+  const fits = (s) => {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, R, R);
+    ctx.setTransform(k * s, 0, 0, k * s, k * (px - px * s), k * (py - py * s));
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 2 * (INNER_OUTLINE + GAP / s);
+    ctx.fill(path, 'evenodd');
+    ctx.stroke(path);
+    const b = ctx.getImageData(0, 0, R, R).data;
+    for (let i = 0; i < R * R; i++) if (b[i * 4 + 3] > 20 && !inside[i]) return false;
+    return true;
+  };
+  let lo = 0.2, hi = 0.75;
+  if (!fits(lo)) lo = 0.12;
+  for (let it = 0; it < 14; it++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
+  return (FIT[key] = { s: lo, px, py });
+}
+
+let uid = 0;
+function zoneFill(mode, defs) {
+  if (mode === 'pvp' || mode === 'safe') return ZONE[mode];
+  const id = `z${uid++}`;
+  const v = mode === 'diag' ? 'x1="0" x2="1" y1="0" y2="1"' : 'x1="0" x2="1" y1="0" y2="0"';
+  defs.push(`<linearGradient id="${id}" ${v}><stop offset=".5" stop-color="${ZONE.pvp}"/><stop offset=".5" stop-color="${ZONE.safe}"/></linearGradient>`);
+  return `url(#${id})`;
+}
+
+function shapeLayers(g, fill, scaleNote = 1) {
+  return `<path class="f" d="${g.d}" fill="${fill}"/><path class="f" d="${g.d}" fill="url(#fm-shine)"/>`;
+}
+function innerDetails(g) {
+  return (g.hl ? `<path class="hl" d="${g.hl}" stroke-width="${g.hw}"/>` : '')
+    + (g.detail ? `<path class="detail" d="${g.detail}" stroke-width="${g.dw}"/>` : '')
+    + (g.dots ? `<path class="detail" d="${g.dots}" stroke-width="${g.dotw}"/>` : '');
+}
+
+/* "Icon in icon" by construction: the inner icon is the plain silhouette; the outer one is the SAME silhouette
+   inflated by a uniform thickness (stroke + fill). The zone-coloured band between them is equally wide all
+   around, so the inner icon can never touch the outer edge, and it stays large even on thin shapes. */
+const W = { border: 10.4, zone: 7.8, inner: 3 };   // stroke widths in glyph units (zone band = (7.8 − 3) / 2 = 2.4)
+const FIT_SCALE = 24 / (24 + W.border);            // shrink so the inflated outline still fits the 24 box
+
+// mode: 'pvp' | 'safe' | 'mixed' | 'diag' | 'ring' | 'plain' (no zone, the single icon used today)
+function icon(key, mode, { inner = true } = {}) {
+  const g = G[key], defs = [];
+  const innerC = mode === 'safe' && g.theme === '#9bd25a' ? '#eaf6dc' : g.theme;
+  let body;
+  if (g.stroke) {
+    const zf = mode === 'plain' ? null : zoneFill(mode, defs);
+    body = zf
+      ? `<path class="s-out" d="${g.d}" stroke-width="8.6"/><path class="s" d="${g.d}" stroke="${zf}" stroke-width="5.8"/>`
+        + (inner ? `<path class="s-out" d="${g.d}" stroke-width="3.4" opacity=".9"/><path class="s" d="${g.d}" stroke="${innerC}" stroke-width="2"/>` : '')
+      : `<path class="s-out" d="${g.d}" stroke-width="5.2"/><path class="s" d="${g.d}" stroke="${innerC}" stroke-width="2.4"/>`;
+  } else if (mode === 'plain') {
+    body = `<path class="out" d="${g.d}"/>${shapeLayers(g, innerC)}${innerDetails(g)}`;
+  } else {
+    const band = (w, color) => `<path d="${g.d}" fill="${color}" stroke="${color}" stroke-width="${w}" stroke-linejoin="round"/>`;
+    let zone;
+    if (mode === 'ring') zone = band(W.zone, ZONE.safe) + band((W.zone + W.inner) / 2, ZONE.pvp);
+    else zone = band(W.zone, zoneFill(mode, defs));
+    const shine = `<path d="${g.d}" fill="url(#fm-shine)" stroke="url(#fm-shine)" stroke-width="${W.zone}" stroke-linejoin="round"/>`;
+    body = `<g transform="translate(12 12) scale(${FIT_SCALE.toFixed(3)}) translate(-12 -12)">`
+      + band(W.border, '#15130f') + zone + shine
+      + (inner ? `<path d="${g.d}" fill="#15130f" stroke="#15130f" stroke-width="${W.inner}" stroke-linejoin="round" fill-rule="evenodd"/>${shapeLayers(g, innerC)}${innerDetails(g)}` : '')
+      + `</g>`;
+  }
+  return `<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">${defs.length ? `<defs>${defs.join('')}</defs>` : ''}${body}</svg>`;
+}
+
+const SAMPLES = [
+  { key: 'bolt', ru: 'Электростанция', zone: 'pvp' },
+  { key: 'plane', ru: 'Аэродром', zone: 'pvp' },
+  { key: 'derrick', ru: 'Нефтяная вышка', zone: 'pvp' },
+  { key: 'shield', ru: 'Аванпост', zone: 'safe' },
+  { key: 'skull', ru: 'Лагерь бандитов', zone: 'safe' },
+  { key: 'fish', ru: 'Рыбацкая деревня', zone: 'safe' },
+  { key: 'building', ru: 'Жилой комплекс', zone: 'mixed' },
+];
+const ZONE_RU = { pvp: 'PvP', safe: 'Мирная', mixed: 'PvP + мирная' };
+const TERRAIN = [['снег', '-640px -1090px'], ['лес', '-1050px -650px'], ['пустыня', '-1890px -1760px'], ['вода', '-60px -60px']];
+
+document.getElementById('lgPvp').innerHTML = icon('bolt', 'pvp', { inner: false });
+document.getElementById('lgSafe').innerHTML = icon('shield', 'safe', { inner: false });
+document.getElementById('lgMixed').innerHTML = icon('building', 'mixed', { inner: false });
+
+document.getElementById('cards').innerHTML = SAMPLES.map((s) => {
+  const gapNote = G[s.key].stroke ? 'двойная линия, зазор по всей длине' : 'равный зазор по всему контуру';
+  return `
+  <div class="card">
+    <div class="card-head"><b>${s.ru}</b><span class="zone ${s.zone}">${ZONE_RU[s.zone]}</span></div>
+    <div class="big">
+      ${icon(s.key, s.zone).replace('class="glyph"', 'class="glyph x4"')}
+      ${icon(s.key, s.zone).replace('class="glyph"', 'class="glyph x2"')}
+      ${icon(s.key, s.zone).replace('class="glyph"', 'class="glyph x1"')}
+    </div>
+    <span class="gap-ok">✓ ${gapNote}</span>
+    <div class="terrains">${TERRAIN.map(([, pos]) => `<div style="background-position:${pos}">${icon(s.key, s.zone)}</div>`).join('')}</div>
+    <div class="tl">${TERRAIN.map(([n]) => `<span>${n}</span>`).join('')}</div>
+  </div>`;
+}).join('');
+
+const MONS = [
+  { key: 'shield', zone: 'safe', ru: 'Аванпост', px: 2901, py: 1865 },
+  { key: 'skull', zone: 'safe', ru: 'Лагерь бандитов', px: 2845, py: 2920 },
+  { key: 'plane', zone: 'pvp', ru: 'Аэродром', px: 3141, py: 2597 },
+  { key: 'building', zone: 'mixed', ru: 'Жилой комплекс', px: 1426, py: 1537 },
+  { key: 'bolt', zone: 'pvp', ru: 'Электростанция', px: 1357, py: 3797 },
+  { key: 'fish', zone: 'safe', ru: 'Рыбацкая деревня', px: 2715, py: 868 },
+  { key: 'derrick', zone: 'pvp', ru: 'Нефтяная вышка', px: 2378, py: 5077 },
+  { key: 'derrick', zone: 'pvp', ru: 'Большая нефтяная вышка', px: 173, py: 2617 },
+];
+function mapBox(el, scale, x0, y0, w, h, labels) {
+  el.style.width = `${w}px`; el.style.height = `${h}px`;
+  el.style.backgroundSize = `${5250 * scale}px`;
+  el.style.backgroundPosition = `${-x0 * scale}px ${-y0 * scale}px`;
+  el.innerHTML = MONS.map((m) => {
+    const x = (m.px - x0) * scale, y = (m.py - y0) * scale;
+    if (x < -20 || y < -20 || x > w + 20 || y > h + 20) return '';
+    return `<div class="pin" style="left:${x}px;top:${y}px">${icon(m.key, m.zone)}${labels ? `<span>${m.ru}</span>` : ''}</div>`;
+  }).join('');
+}
+mapBox(document.getElementById('mapWhole'), 600 / 5250, 0, 0, 600, 600, false);
+mapBox(document.getElementById('mapZoom'), 0.42, 2380, 1650, 520, 600, true);
+
+document.getElementById('variants').innerHTML = [
+  ['mixed', 'Слева PvP, справа мирная'],
+  ['diag', 'Разделение по диагонали'],
+  ['ring', 'Мирная кромка вокруг PvP'],
+].map(([mode, ru]) => `<div class="card"><div class="big">${icon('building', mode).replace('class="glyph"', 'class="glyph x2"')}</div><b>${ru}</b><div class="terrains" style="grid-template-columns:repeat(2,1fr);width:100%">${TERRAIN.slice(1, 3).map(([, pos]) => `<div style="background-position:${pos}">${icon('building', mode)}</div>`).join('')}</div></div>`).join('');
+</script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+# docker compose up -d --build                      — the site on 127.0.0.1:8080 (behind your own nginx/Caddy)
+# docker compose --profile tunnel up -d --build     — plus a Cloudflare Tunnel (no open ports, no certificates)
+services:
+  flamemaps:
+    build: .
+    image: flamemaps:latest
+    container_name: flamemaps
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - flamemaps-data:/data
+    ports:
+      # Only this machine: the outside world comes through Cloudflare.
+      - "127.0.0.1:${HTTP_PORT:-8080}:8080"
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: flamemaps-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on: [flamemaps]
+    profiles: [tunnel]
+
+volumes:
+  # Maps, previews, presets, custom monuments, sign-in keys. Back it up.
+  flamemaps-data:

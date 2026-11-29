@@ -1,0 +1,8 @@
+# Normalise line endings in the repo; Windows scripts keep CRLF, everything else checks out as LF on the VPS.
+* text=auto
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.sh text eol=lf
+*.map binary
+*.jpg binary
+*.png binary

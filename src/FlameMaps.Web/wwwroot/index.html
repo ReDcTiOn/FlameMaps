@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FlameMaps</title>
+  <meta name="color-scheme" content="dark">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;500;700&family=Permanent+Marker&family=VT323&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' fill='%23cd412b'/%3E%3Cpath fill='none' stroke='%232a0b05' stroke-width='2.4' d='M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-7 0 3 1.5 4 3 4-1-3 0-6 0-8z'/%3E%3C/svg%3E">
+</head>
+<body class="noise booting">
+  <!-- Shared paints for monument icons: light/shade overlay and the PvP/safe diagonal of mixed zones. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+    <linearGradient id="fm-shine" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".38"/>
+      <stop offset=".42" stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".58" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".32"/>
+    </linearGradient>
+    <linearGradient id="fm-mixed" x1="0" y1="0" x2="1" y2="1">
+      <stop offset=".5" stop-color="#d8432f"/>
+      <stop offset=".5" stop-color="#5fb83a"/>
+    </linearGradient>
+  </defs></svg>
+  <div class="app">
+
+    <!-- ===== Top bar (in-game main menu style) ===== -->
+    <header class="topbar panel">
+      <a class="brandbar" href="#/maps" aria-label="FlameMaps — к списку карт">
+        <span class="brand-mark" data-icon="flame"></span>
+        <span class="brand-name">FlameMaps<small>генератор карт</small></span>
+      </a>
+
+      <nav class="nav" aria-label="Разделы">
+        <a href="#/maps" data-page="maps"><span class="nav-ic" data-icon="grid"></span><span class="nav-lbl">Карты<span class="badge" id="navMapsN"></span></span></a>
+        <a href="#/generate" data-page="generate"><span class="nav-ic" data-icon="hammer"></span><span class="nav-lbl">Генерация<span class="badge live" id="navGenN" hidden></span></span></a>
+        <a href="#/upload" data-page="upload"><span class="nav-ic" data-icon="upload"></span><span class="nav-lbl">Загрузка карты</span></a>
+        <a href="#/monuments" data-page="monuments"><span class="nav-ic" data-icon="castle"></span><span class="nav-lbl">Монументы<span class="badge" id="cmSub"></span></span></a>
+      </nav>
+
+      <div class="vitals" id="hud">
+        <div class="vital" id="vRam" title="Память RustDedicated"><span class="ic" data-icon="chip"></span><span class="track"><i></i><span></span></span></div>
+        <button type="button" class="vital link" id="vGen" title="Текущая генерация — открыть" aria-haspopup="true" aria-controls="queuePop"><span class="ic" data-icon="pulse"></span><span class="track"><i></i><span></span></span></button>
+        <button type="button" class="vital link" id="vQueue" title="Очередь генерации" aria-haspopup="true" aria-controls="queuePop"><span class="ic" data-icon="list"></span><span class="track"><i></i><span></span></span></button>
+        <div class="queue-pop" id="queuePop" hidden></div>
+      </div>
+      <button type="button" class="logout" id="logoutBtn" title="Выйти" aria-label="Выйти"><span data-icon="logout"></span></button>
+      <div class="viewer-title" id="viewerTitle"></div>
+    </header>
+
+    <!-- ===== Page: no access (anyone without an admin session and without a map link) ===== -->
+    <section class="page page-locked" id="page-locked" hidden>
+      <div class="locked panel">
+        <span class="brand-mark" data-icon="flame"></span>
+        <h1 id="lockedTitle">Карты сервера</h1>
+        <p id="lockedText">Карта открывается по ссылке от администратора сервера.</p>
+      </div>
+    </section>
+
+    <!-- ===== Page: catalogue ===== -->
+    <section class="page page-maps" id="page-maps" hidden>
+      <aside class="panel filters-panel">
+        <header class="panel-head">Фильтры<button type="button" class="btn sm ghost" id="fReset">Сброс</button></header>
+        <div class="panel-body filters scroll" id="filters">
+          <label class="input sm">
+            <span data-icon="search"></span>
+            <input id="q" type="search" placeholder="СИД ИЛИ НАЗВАНИЕ" aria-label="Поиск по сиду или названию">
+          </label>
+
+          <div class="fgroup">
+            <p class="label">Статус</p>
+            <div class="chips" id="fStatus">
+              <button type="button" data-v="all" class="on">Все</button>
+              <button type="button" data-v="done">Готовы</button>
+              <button type="button" data-v="active">В работе</button>
+              <button type="button" data-v="failed">Ошибки</button>
+            </div>
+          </div>
+
+          <div class="fgroup">
+            <p class="label">Источник</p>
+            <div class="chips" id="fKind">
+              <button type="button" data-v="all" class="on">Все</button>
+              <button type="button" data-v="Procedural">Сгенерированы</button>
+              <button type="button" data-v="Custom">Загружены</button>
+              <button type="button" data-v="Light">Настроенные</button>
+            </div>
+          </div>
+
+          <div class="fgroup">
+            <p class="label">Размер</p>
+            <div class="chips" id="fSize"></div>
+          </div>
+
+          <div class="fgroup">
+            <p class="label">Нагрузка на FPS, не больше <b id="fDensityVal">любая</b></p>
+            <input type="range" id="fDensity" min="2000" max="14000" step="500" value="14000">
+          </div>
+
+          <div class="fgroup">
+            <p class="label">Биомы, не больше</p>
+            <div id="fBiomes" class="biome-ranges"></div>
+          </div>
+
+          <div class="fgroup">
+            <p class="label">Обязательно есть</p>
+            <div id="fMons" class="checks"></div>
+          </div>
+        </div>
+      </aside>
+
+      <div class="maps-main">
+        <div class="page-title">
+          <h1>Найти карту</h1>
+          <span class="sub" id="foundN"></span>
+          <div class="title-tools">
+            <div class="seg" id="fSort" role="tablist" aria-label="Сортировка">
+              <button type="button" data-v="new" class="on">Новые</button>
+              <button type="button" data-v="light" title="Меньше деревьев, кустов и скал на км²">Лёгкие</button>
+              <button type="button" data-v="monuments">Монументы</button>
+              <button type="button" data-v="size">Размер</button>
+            </div>
+            <div class="seg" id="fView" role="tablist" aria-label="Вид">
+              <button type="button" data-v="grid" class="on" title="Плитка"><span data-icon="grid"></span></button>
+              <button type="button" data-v="list" title="Список"><span data-icon="list"></span></button>
+            </div>
+            <a class="btn green" href="#/generate"><span data-icon="plus"></span>Новая карта</a>
+          </div>
+        </div>
+
+        <div class="maps-scroll scroll">
+          <div id="hero"></div>
+          <div id="cards" class="cards"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Page: generation ===== -->
+    <section class="page page-gen" id="page-generate" hidden>
+      <!-- Shown only while something is generating or queued. -->
+      <div class="gen-banner" id="genBanner" hidden></div>
+
+<div class="gen-scroll">
+        <!-- ===== Our generation: the map and what will be made on top, all the settings below ===== -->
+        <div class="gen-sec" id="gsec-gen">
+          <div class="gen-top">
+            <form class="panel gen-base-panel" id="gen" autocomplete="off">
+              <header class="panel-head">Карта<span class="sub" id="lgSub"></span></header>
+              <div class="panel-body">
+                <div class="gen-base">
+                  <div>
+                    <p class="label">Сид</p>
+                    <label class="input">
+                      <span>#</span>
+                      <input id="seed" type="text" inputmode="numeric" maxlength="10" placeholder="СЛУЧАЙНЫЙ" aria-label="Сид карты">
+                      <button type="button" class="dice" id="rnd" title="Случайный сид" aria-label="Случайный сид"><span data-icon="dice"></span></button>
+                    </label>
+                    <p class="hint-p">Пустое поле — случайный сид.</p>
+                  </div>
+                  <div>
+                    <p class="label">Размер</p>
+                    <div class="size-slots" id="sizes" role="radiogroup" aria-label="Размер карты">
+                      <button type="button" role="radio" data-size="3000"><b>3000</b><small>малая</small></button>
+                      <button type="button" role="radio" data-size="3500"><b>3500</b><small>средняя</small></button>
+                      <button type="button" role="radio" data-size="4000"><b>4000</b><small>стандарт</small></button>
+                      <button type="button" role="radio" data-size="4500"><b>4500</b><small>большая</small></button>
+                      <button type="button" role="radio" data-size="custom"><b id="customLabel">…</b><small>свой</small></button>
+                    </div>
+                    <label class="input sm custom-size" id="customWrap" hidden>
+                      <span>Метров</span>
+                      <input id="customSize" type="number" min="1000" max="6000" step="50" value="3750" aria-label="Свой размер карты">
+                    </label>
+                  </div>
+                </div>
+                <p class="label" style="margin-top:14px">Пресет</p>
+                <div class="presets" id="lgPresets"></div>
+                <div class="preset-save" id="presetSave" hidden>
+                  <label class="input sm">
+                    <span>Название</span>
+                    <input id="presetName" maxlength="40" placeholder="МОЙ ПРЕСЕТ" aria-label="Название пресета">
+                  </label>
+                  <button type="button" class="btn green" id="presetSaveBtn">Сохранить</button>
+                  <button type="button" class="btn" id="presetCancelBtn">Отмена</button>
+                  <p class="hint-p" id="presetSaveHint">Сохранятся все текущие настройки. Пресет с таким же названием будет перезаписан.</p>
+                </div>
+              </div>
+            </form>
+
+            <section class="panel summary-panel">
+              <header class="panel-head">Что будет сгенерировано</header>
+              <div class="panel-body">
+                <div class="gen-summary" id="genSummary"></div>
+                <button type="submit" form="gen" class="btn green big" id="genBtn">Сгенерировать</button>
+                <p class="hint-p" id="genHint"></p>
+              </div>
+            </section>
+          </div>
+
+          <section class="panel gen-settings-panel">
+            <header class="panel-head">Настройки генерации</header>
+            <div class="panel-body">
+              <div class="gen-tabs" id="lgTabs" role="tablist" aria-label="Разделы настроек"></div>
+              <div class="gen-tab-body" id="lgRows" role="tabpanel"></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Page: upload a ready map ===== -->
+    <section class="page page-tool" id="page-upload" hidden>
+      <div class="gen-scroll">
+        <!-- ===== A ready .map from elsewhere ===== -->
+        <div class="gen-sec gen-sec-narrow" id="gsec-upload">
+          <section class="panel upload-panel">
+            <header class="panel-head">Загрузить готовую карту</header>
+            <div class="panel-body">
+              <label class="drop" id="drop">
+                <input type="file" id="mapFile" accept=".map" hidden>
+                <span class="drop-ic" data-icon="upload"></span>
+                <b id="dropTitle">Перетащите .map сюда</b>
+                <small id="dropSub">или нажмите, чтобы выбрать файл</small>
+              </label>
+              <label class="input sm" style="margin-top:8px">
+                <span>Название</span>
+                <input id="upName" maxlength="60" placeholder="ИЗ ИМЕНИ ФАЙЛА" aria-label="Название карты">
+              </label>
+              <div class="pbar up-bar" id="upBar" hidden><i></i></div>
+              <button type="button" class="btn green block" id="upBtn" disabled style="margin-top:10px">Загрузить и обработать</button>
+              <p class="hint-p">Карты из RustMaps, RustEdit и других генераторов. Сервер откроет карту, и она появится в каталоге со ссылкой для игроков.</p>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Page: custom monuments ===== -->
+    <section class="page page-tool" id="page-monuments" hidden>
+      <div class="gen-scroll">
+        <!-- ===== Custom monuments made in RustEdit ===== -->
+        <div class="gen-sec" id="gsec-monuments">
+          <section class="panel cm-mine">
+            <header class="panel-head">Мои монументы и объекты<span class="sub" id="cmMineSub"></span></header>
+            <div class="panel-body">
+              <div class="cm-cards" id="cmList"></div>
+            </div>
+          </section>
+
+          <div class="cm-bottom">
+            <section class="panel cm-add">
+              <header class="panel-head">Добавить</header>
+              <div class="panel-body">
+                <div class="seg cm-kind" id="cmKind" role="radiogroup" aria-label="Что добавить">
+                  <button type="button" role="radio" data-kind="variant"><span data-icon="castle"></span>Вариант монумента<small>постройки вокруг монумента игры</small></button>
+                  <button type="button" role="radio" data-kind="object"><span data-icon="fit"></span>Свой объект<small>арена, ивент-зона — в углу или у края</small></button>
+                </div>
+                <ol class="cm-flow">
+                  <li data-for="variant">
+                    <b class="num">1</b>
+                    <div>
+                      <h4>Скачайте шаблон</h4>
+                      <p>Карта, на которой стоит только выбранный монумент — так RustEdit откроет её быстро.</p>
+                      <div class="cm-tpl">
+                        <label class="input sm"><span>Монумент</span><select id="cmTplKey" aria-label="Монумент для шаблона"></select></label>
+                        <a class="btn" id="cmTplBtn" href="#" download><span data-icon="download"></span>Скачать</a>
+                      </div>
+                    </div>
+                  </li>
+                  <li data-for="variant">
+                    <b class="num">2</b>
+                    <div>
+                      <h4>Достройте в RustEdit</h4>
+                      <p>Стены, лут, декор, свои постройки — всё в пределах 600 м. Сам монумент не двигайте и не удаляйте: по нему вариант встанет на любой карте, с тем же поворотом.</p>
+                      <p class="cm-tip">Нужно заменить монумент целиком? Разберите его копию на части, правьте её, а оригинал оставьте на месте как опору — и при генерации отметьте у варианта «Вместо оригинала».</p>
+                    </div>
+                  </li>
+                  <li data-for="object" hidden>
+                    <b class="num">1</b>
+                    <div>
+                      <h4>Новая пустая карта</h4>
+                      <p>В RustEdit: File → New, любой размер. На карте должен быть только ваш объект — без монументов и скал.</p>
+                    </div>
+                  </li>
+                  <li data-for="object" hidden>
+                    <b class="num">2</b>
+                    <div>
+                      <h4>Постройте объект</h4>
+                      <p>Арена, ивент-зона, платформа над водой — всё в пределах 600 м. Где именно на пустой карте — неважно: угол, край или центр выбираются в настройках генерации.</p>
+                      <p class="cm-tip">Высоту можно оставить как в RustEdit (например, арена в небе на 300 м) поставить на воду/землю или на свой остров — это, как и угол карты, выбирается в настройках генерации.</p>
+                    </div>
+                  </li>
+                  <li>
+                    <b class="num">3</b>
+                    <div>
+                      <h4>Загрузите карту</h4>
+                      <label class="drop sm" id="cmDrop">
+                        <input type="file" id="cmFile" accept=".map" hidden>
+                        <span class="drop-ic" data-icon="upload"></span>
+                        <b id="cmDropTitle">Карта из RustEdit</b>
+                        <small id="cmDropSub">перетащите .map или нажмите, чтобы выбрать</small>
+                      </label>
+                      <label class="input sm" style="margin-top:8px">
+                        <span>Название</span>
+                        <input id="cmName" maxlength="60" placeholder="НАПРИМЕР, МОЙ АВАНПОСТ" aria-label="Название своего монумента">
+                      </label>
+                      <div class="pbar up-bar" id="cmBar" hidden><i></i></div>
+                      <button type="button" class="btn green block" id="cmUpBtn" disabled style="margin-top:10px">Загрузить</button>
+                    </div>
+                  </li>
+                </ol>
+              </div>
+            </section>
+
+            <section class="panel cm-catalog">
+              <header class="panel-head">Шаблоны монументов<span class="sub" id="cmTplSub"></span></header>
+              <div class="panel-body">
+                <p class="hint-p" style="margin:0 0 10px">Шаблон берётся из ваших сгенерированных карт. Нет шаблона — сгенерируйте любую карту, где этот монумент есть.</p>
+                <div class="cm-tpls" id="cmTpls"></div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Page: one map being generated (#/build/{id}) ===== -->
+    <section class="page page-build" id="page-build" hidden>
+      <section class="panel build-map">
+        <header class="panel-head"><a class="back" href="#/generate" title="К настройкам генерации" aria-label="К настройкам генерации"><span data-icon="back"></span></a><span id="buildTitle">Генерация</span><span class="sub" id="buildSub"></span></header>
+        <div class="build-preview" id="buildPrev"></div>
+      </section>
+      <aside class="panel build-info">
+        <header class="panel-head">Ход генерации</header>
+        <div class="panel-body scroll" id="buildBody"></div>
+      </aside>
+    </section>
+
+    <!-- ===== Page: open map ===== -->
+    <section class="page page-map" id="page-map" hidden>
+      <section class="panel mapview">
+        <header class="panel-head"><a class="back" href="#/maps" title="К списку карт" aria-label="К списку карт"><span data-icon="back"></span></a><span id="mapTitle">Карта</span><span class="sub" id="mapSub"></span></header>
+        <div class="map-frame">
+          <div id="map" class="map"></div>
+
+          <div id="empty" class="map-empty" hidden>
+            <h3 id="emptyTitle"></h3>
+            <p id="emptyText"></p>
+            <span class="note" id="emptyNote"></span>
+          </div>
+
+          <div class="map-tools" id="chips" hidden>
+            <button type="button" class="tg" data-layer="grid" aria-pressed="true"><span data-icon="grid"></span>Сетка</button>
+            <button type="button" class="tg" data-layer="labels" aria-pressed="false" title="Показать названия всех монументов"><span data-icon="text"></span>Подписи</button>
+            <button type="button" class="tg" id="layersBtn" aria-expanded="false"><span data-icon="layers"></span>Слои</button>
+          </div>
+          <div class="layers-pop" id="layersPop" hidden></div>
+
+          <div class="map-zoom" id="mapCtrl" hidden>
+            <button type="button" data-z="in" title="Приблизить" aria-label="Приблизить"><span data-icon="plus"></span></button>
+            <button type="button" data-z="out" title="Отдалить" aria-label="Отдалить"><span data-icon="minus"></span></button>
+            <button type="button" data-z="fit" title="Вся карта (F)" aria-label="Показать всю карту"><span data-icon="fit"></span></button>
+          </div>
+
+          <div id="coords" class="map-cursor" hidden></div>
+          <div id="scale" class="map-scale" hidden><i></i><span></span></div>
+          <div id="heatLegend" class="heat-legend" hidden></div>
+          <div id="mapLoading" class="map-loading" hidden>Загрузка карты…</div>
+        </div>
+      </section>
+
+      <section class="panel info">
+        <header class="panel-head">Информация</header>
+        <div class="panel-body info-body scroll" id="infoBody"></div>
+      </section>
+    </section>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <dialog id="confirm" class="dialog">
+    <form method="dialog" class="panel">
+      <header class="panel-head" id="confirmTitle">Удалить карту?</header>
+      <div class="panel-body">
+        <p id="confirmText"></p>
+        <div class="dialog-actions">
+          <button value="cancel" class="btn">Отмена</button>
+          <button value="ok" class="btn red" id="confirmOk">Удалить</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="/icons.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

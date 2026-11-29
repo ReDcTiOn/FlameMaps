@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "flamemaps",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "src/FlameMaps.Web"],
+      "port": 5080
+    }
+  ]
+}
