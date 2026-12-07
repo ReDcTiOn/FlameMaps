@@ -2176,6 +2176,7 @@ namespace Oxide.Plugins
                     for (int i = 0; i < land.Length; i++)
                         if (land[i] && dom[i] == JUNGLE && !keepJungle[i] && conv[i] == 0)
                         { conv[i] = TEMPERATE; convJ++; biome.SetBiome(i % rb, i / rb, TEMPERATE); }
+                int haloCleared = _s.jungleMaxPct < 100 ? FadeJungleHalo(biome, rb, keepJungle) : 0;
 
                 _report["biomes"] = new Dictionary<string, object>
                 {
@@ -2184,8 +2185,63 @@ namespace Oxide.Plugins
                     ["temperateBefore"] = Math.Round(100.0 * temperate / Math.Max(1, landN), 1),
                     ["jungleConverted"] = convJ,
                     ["temperateConverted"] = convT,
+                    ["jungleHaloCleared"] = haloCleared,
                 };
                 return conv;
+            }
+
+            // The game blends biomes: around its jungle the jungle channel fades out over a wide band where another biome
+            // already dominates. Those pixels are not converted above (their main biome is not jungle), yet they keep
+            // tinting the ground like jungle once the jungle itself is gone. Jungle weight stays only as a soft edge
+            // (HaloFadePx) around the jungle that remains; the rest goes to the pixel's strongest other biome.
+            private const int HaloFadePx = 12; // ~23 m on a 4000 map
+
+            private static int FadeJungleHalo(TerrainBiomeMap biome, int rb, bool[] keep)
+            {
+                var d = new int[rb * rb];
+                var q = new Queue<int>();
+                for (int i = 0; i < d.Length; i++)
+                {
+                    d[i] = int.MaxValue;
+                    if (keep[i]) { d[i] = 0; q.Enqueue(i); }
+                }
+                while (q.Count > 0)
+                {
+                    int i = q.Dequeue();
+                    if (d[i] >= HaloFadePx) continue;
+                    int x = i % rb, z = i / rb;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        int nx = x + (k == 0 ? -1 : k == 1 ? 1 : 0), nz = z + (k == 2 ? -1 : k == 3 ? 1 : 0);
+                        if (nx < 0 || nz < 0 || nx >= rb || nz >= rb) continue;
+                        int n = nz * rb + nx;
+                        if (d[n] != int.MaxValue) continue;
+                        d[n] = d[i] + 1;
+                        q.Enqueue(n);
+                    }
+                }
+
+                int changed = 0;
+                for (int z = 0; z < rb; z++) for (int x = 0; x < rb; x++)
+                {
+                    int i = z * rb + x;
+                    if (keep[i]) continue;
+                    float j = biome.GetBiome(x, z, JUNGLE);
+                    if (j <= 0f) continue;
+                    float allow = d[i] <= HaloFadePx ? 1f - d[i] / (float)HaloFadePx : 0f;
+                    if (j <= allow) continue;
+                    float a = biome.GetBiome(x, z, ARID), t = biome.GetBiome(x, z, TEMPERATE);
+                    float u = biome.GetBiome(x, z, TUNDRA), c = biome.GetBiome(x, z, ARCTIC);
+                    float extra = j - allow;
+                    if (a > 0f && a >= t && a >= u && a >= c) a += extra;
+                    else if (t > 0f && t >= u && t >= c) t += extra;
+                    else if (u > 0f && u >= c) u += extra;
+                    else if (c > 0f) c += extra;
+                    else t += extra;
+                    biome.SetBiomeRaw(x, z, a, t, u, c, allow, 1f);
+                    changed++;
+                }
+                return changed;
             }
 
             // The jungle that stays: one solid region grown from a seed over the generated jungle, with a noisy edge.
