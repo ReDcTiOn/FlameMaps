@@ -155,6 +155,11 @@ public sealed class GenerationWorker : BackgroundService
         job.Stage = "Подготовка игрового сервера";
         _store.Save(job);
 
+        // Uploaded maps and maps with edits are loaded by the game server from this site: check that it can, before
+        // minutes of generation are spent on a pass 1 whose result pass 2 could not fetch.
+        if ((job.Kind == MapKind.Custom || job.Lighten is { HasPostProcess: true }) && _game.LevelUrlProblem is { } lp)
+            throw new InvalidOperationException(lp + ". Нужен для загруженных карт и карт с правками (второй проход).");
+
         var plugin = Path.GetFullPath(Path.Combine(_env.ContentRootPath, _opt.PluginSource));
         if (!File.Exists(plugin)) throw new InvalidOperationException("Не найден исходник плагина: " + plugin);
         await _game.InstallPluginAsync(plugin, ct);
@@ -220,12 +225,13 @@ public sealed class GenerationWorker : BackgroundService
             var pass1 = await RunServerAsync(job, pass1Spec, outDir, 0, 75, "", "[FlameMaps] stage: mod-saved", ct);
             await _game.CleanupSaveAsync(null, ct);
             if (customs.Count > 0) await _game.DeleteAsync(CustomFile, ct);
-            File.Move(Path.Combine(outDir, "server.log"), Path.Combine(outDir, "server-pass1.log"), true);
             if (!File.Exists(lightPath))
             {
-                Fail(job, pass1.Fatal ?? ReadError(outDir) ?? "Облегчённая карта не сохранилась. Подробности в server-pass1.log.");
+                // The pass-1 log stays server.log: the job page's "Лог" button and the live log show it.
+                Fail(job, pass1.Fatal ?? ReadError(outDir) ?? "Облегчённая карта не сохранилась. Подробности — кнопка «Лог».");
                 return;
             }
+            File.Move(Path.Combine(outDir, "server.log"), Path.Combine(outDir, "server-pass1.log"), true);
             job.MapFile = lightName;
             job.MapFileBytes = new FileInfo(lightPath).Length;
             job.LevelToken = MapJob.NewPublicId() + MapJob.NewPublicId();

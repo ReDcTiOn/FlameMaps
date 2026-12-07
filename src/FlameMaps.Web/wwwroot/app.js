@@ -1814,6 +1814,7 @@ function buildBodyHtml(job) {
     return `${head}<div class="error-box">${esc(job.error || 'Сервер завершился с ошибкой.')}</div>
       <div class="actions"><button class="btn green wide" type="button" data-retry="${esc(job.id)}">${icon('refresh')}Повторить</button>
         <a class="btn sm" href="${fileUrl(job, 'server.log')}" target="_blank" rel="noopener">${icon('file')}Лог</a>
+        ${isLight(job) && job.mapFile ? `<a class="btn sm" href="${fileUrl(job, 'server-pass1.log')}" target="_blank" rel="noopener">${icon('file')}Лог 1-го прохода</a>` : ''}
         <button class="btn sm red" type="button" data-del="${esc(job.id)}">${icon('trash')}Удалить</button></div>${settings}`;
   }
   if (job.status === 'Queued') {

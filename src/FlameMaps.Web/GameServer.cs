@@ -45,6 +45,8 @@ public interface IGameServer
     string OutDir(string jobId);
     /// <summary>How the game server downloads a level file served by this service.</summary>
     string LevelUrl(string token);
+    /// <summary>Why the game server could not download levels from this service (uploaded and edited maps); null if it can.</summary>
+    string? LevelUrlProblem { get; }
 
     Task<GameServerStatus> StatusAsync(CancellationToken ct);
     Task InstallPluginAsync(string sourcePath, CancellationToken ct);
@@ -80,6 +82,7 @@ public sealed class LocalGameServer : IGameServer
     public bool PluginQuits => true;
     public string OutDir(string jobId) => _store.Folder(jobId);
     public string LevelUrl(string token) => $"{_opt.InternalBaseUrl.TrimEnd('/')}/internal/level/{token}.map";
+    public string? LevelUrlProblem => null;
 
     private string Full(string rel) => Path.Combine(_opt.ServerDir, rel.Replace('/', Path.DirectorySeparatorChar));
 

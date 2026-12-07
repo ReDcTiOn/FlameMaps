@@ -105,8 +105,15 @@ public sealed class PterodactylClient
         return res;
     }
 
-    public Task SetVariableAsync(string key, string value, CancellationToken ct) =>
-        SendAsync(HttpMethod.Put, "startup/variable", Json(new { key, value }), ct);
+    public async Task SetVariableAsync(string key, string value, CancellationToken ct)
+    {
+        try { await SendAsync(HttpMethod.Put, "startup/variable", Json(new { key, value }), ct); }
+        catch (PterodactylException e)
+        {
+            var shown = value.Length > 100 ? value[..100] + "…" : value;
+            throw new PterodactylException($"Переменная {key} = «{shown}»: {e.Message}");
+        }
+    }
 
     public sealed record FileEntry(string Name, bool IsFile, long Size);
 
@@ -286,6 +293,14 @@ public sealed class PterodactylGameServer : IGameServer
     public string OutDir(string jobId) => Out;
     public string LevelUrl(string token) => $"{_opt.LevelBaseUrl.TrimEnd('/')}/internal/level/{token}.map";
 
+    // The panel's server downloads edited and uploaded maps from this site, so it needs a full public address
+    // (the egg's MAP_URL only takes a URL: "nullable|url").
+    public string? LevelUrlProblem =>
+        !Uri.TryCreate(_opt.LevelBaseUrl.Trim(), UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https")
+            ? "Не задан адрес сайта (SITE_URL или LEVEL_BASE_URL в .env): сервер на панели не сможет скачать карту"
+            : u.IsLoopback ? "LEVEL_BASE_URL указывает на этот компьютер (localhost): сервер на панели его не видит"
+            : null;
+
     private static string Abs(string rel) => "/" + rel.TrimStart('/');
 
     public async Task<GameServerStatus> StatusAsync(CancellationToken ct)
@@ -303,7 +318,7 @@ public sealed class PterodactylGameServer : IGameServer
                     _checkedAt = DateTime.UtcNow;
                 }
                 var (_, mem) = await _c.ResourcesAsync(ct);
-                _status = new GameServerStatus(_setupProblem, mem, _ramLimit);
+                _status = new GameServerStatus(_setupProblem ?? LevelUrlProblem, mem, _ramLimit);
             }
             catch (PterodactylException e)
             {
@@ -398,37 +413,79 @@ public sealed class PterodactylGameServer : IGameServer
         await using var log = new StreamWriter(new FileStream(spec.LogPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete), new UTF8Encoding(false)) { AutoFlush = true };
         void Note(string s) { log.WriteLine("[FlameMaps service] " + s); _log.LogInformation("Pterodactyl: {Note}", s); }
 
-        // A previous run that was cut off may still be up.
-        var (state, _) = await _c.ResourcesAsync(ct);
-        if (state != "offline")
-        {
-            Note($"сервер в состоянии {state}, выключаю перед запуском");
-            await _c.PowerAsync("kill", ct);
-            for (int i = 0; i < 30 && (await _c.ResourcesAsync(ct)).State != "offline"; i++) await Task.Delay(1000, ct);
-        }
-
-        var args = string.Join(' ', spec.ExtraArgs.Concat(GameArgs.NoUpload).Select(a => a.Contains(' ') ? $"\"{a}\"" : a));
-        if (!string.IsNullOrWhiteSpace(_o.ExtraArgs)) args = _o.ExtraArgs.Trim() + " " + args;
-        await _c.SetVariableAsync(_o.LevelVariable, "Procedural Map", ct);
-        await _c.SetVariableAsync(_o.MapUrlVariable, spec.LevelUrl ?? "", ct);
-        if (spec.LevelUrl == null)
-        {
-            await _c.SetVariableAsync(_o.SeedVariable, spec.Seed.ToString(System.Globalization.CultureInfo.InvariantCulture), ct);
-            await _c.SetVariableAsync(_o.SizeVariable, spec.Size.ToString(System.Globalization.CultureInfo.InvariantCulture), ct);
-        }
-        await _c.SetVariableAsync(_o.ArgsVariable, args, ct);
-        await _c.WriteTextAsync(Abs(JobFile), JsonSerializer.Serialize(spec.Job), ct);
-        Note(spec.LevelUrl != null ? "запуск: карта по ссылке" : $"запуск: сид {spec.Seed}, размер {spec.Size}; {args}");
-
         PterodactylConsole? console = null;
-        bool started = false, statusSeen = false;
-        var startAt = DateTime.UtcNow;
-        DateTime? stopAt = null, killAt = null;
-        var lastPoll = DateTime.UtcNow;
-        string? lastState = null;
+        // Power state. The console's "status" events are live; the panel's /resources answer is cached for ~20 s, so it is
+        // only a fallback while the console is down, and an "offline" from it counts only once it has lasted past the cache.
+        string? apiState = null;
+        DateTime apiAt = DateTime.MinValue;
+        DateTime? apiOfflineSince = null;
+        async Task<(string State, bool Sure)> StateAsync()
+        {
+            if (console is { IsOpen: true, State: { } live }) { apiOfflineSince = null; return (live, true); }
+            if (apiState == null || DateTime.UtcNow - apiAt > TimeSpan.FromSeconds(5))
+            {
+                apiState = (await _c.ResourcesAsync(ct)).State;
+                apiAt = DateTime.UtcNow;
+            }
+            if (apiState != "offline") { apiOfflineSince = null; return (apiState, false); }
+            apiOfflineSince ??= DateTime.UtcNow;
+            return ("offline", DateTime.UtcNow - apiOfflineSince > TimeSpan.FromSeconds(25));
+        }
+        async Task ConnectConsoleAsync()
+        {
+            if (console != null) { await console.DisposeAsync(); console = null; }
+            try
+            {
+                console = await PterodactylConsole.ConnectAsync(_c, ct);
+                // Wings answers the authentication with the current state.
+                for (int i = 0; i < 50 && console.State == null; i++) await Task.Delay(100, ct);
+            }
+            catch (PterodactylException e) { Note(e.Message); console = null; }
+        }
+        void Drain() { if (console != null) while (console.Lines.TryRead(out var line)) { log.WriteLine(line); observer.OnLine(line); } }
+
         try
         {
-            console = await PterodactylConsole.ConnectAsync(_c, ct);
+            await ConnectConsoleAsync();
+
+            // A previous run that was cut off may still be up.
+            var (state, _) = await StateAsync();
+            if (state != "offline")
+            {
+                Note($"сервер в состоянии {state}, выключаю перед запуском");
+                await _c.PowerAsync("kill", ct);
+                var killedAt = DateTime.UtcNow;
+                while (true)
+                {
+                    await Task.Delay(1000, ct);
+                    if (console is not { IsOpen: true }) await ConnectConsoleAsync();
+                    // Output of the killed run is not this job's.
+                    while (console != null && console.Lines.TryRead(out _)) { }
+                    var (st, sure) = await StateAsync();
+                    if (st == "offline" && sure) break;
+                    if (DateTime.UtcNow - killedAt > TimeSpan.FromSeconds(90))
+                        throw new PterodactylException($"Сервер на панели не выключается (состояние {st}). Выключите его в панели и повторите.");
+                }
+            }
+
+            var args = string.Join(' ', spec.ExtraArgs.Concat(GameArgs.NoUpload).Select(a => a.Contains(' ') ? $"\"{a}\"" : a));
+            if (!string.IsNullOrWhiteSpace(_o.ExtraArgs)) args = _o.ExtraArgs.Trim() + " " + args;
+            await _c.SetVariableAsync(_o.LevelVariable, "Procedural Map", ct);
+            await _c.SetVariableAsync(_o.MapUrlVariable, spec.LevelUrl ?? "", ct);
+            if (spec.LevelUrl == null)
+            {
+                await _c.SetVariableAsync(_o.SeedVariable, spec.Seed.ToString(System.Globalization.CultureInfo.InvariantCulture), ct);
+                await _c.SetVariableAsync(_o.SizeVariable, spec.Size.ToString(System.Globalization.CultureInfo.InvariantCulture), ct);
+            }
+            await _c.SetVariableAsync(_o.ArgsVariable, args, ct);
+            await _c.WriteTextAsync(Abs(JobFile), JsonSerializer.Serialize(spec.Job), ct);
+            Note(spec.LevelUrl != null ? "запуск: карта по ссылке" : $"запуск: сид {spec.Seed}, размер {spec.Size}; {args}");
+
+            bool started = false, statusSeen = false;
+            var startAt = DateTime.UtcNow;
+            DateTime? stopAt = null, killAt = null;
+            var lastFileCheck = DateTime.UtcNow;
+            string? lastState = null;
             await _c.PowerAsync("start", ct);
             while (true)
             {
@@ -436,35 +493,30 @@ public sealed class PterodactylGameServer : IGameServer
                 if (console is not { IsOpen: true })
                 {
                     Note("консоль отключилась, переподключаюсь");
-                    if (console != null) await console.DisposeAsync();
-                    console = null;
-                    try { console = await PterodactylConsole.ConnectAsync(_c, ct); }
-                    catch (PterodactylException e) { Note(e.Message); }
+                    await ConnectConsoleAsync();
                 }
-                if (console != null)
-                    while (console.Lines.TryRead(out var line)) { log.WriteLine(line); observer.OnLine(line); }
+                Drain();
 
-                // Power state: from the console, checked against the API every 15 s (and when the console is down).
-                string? st = console?.State;
-                if (st == null || DateTime.UtcNow - lastPoll > TimeSpan.FromSeconds(15))
+                var (st, sure) = await StateAsync();
+                if (st != lastState) { Note("состояние: " + st + (sure ? "" : " (по API панели)")); lastState = st; }
+                if (st is "starting" or "running" or "stopping") started = true;
+                if (started && st == "offline" && sure) break;
+                if (!started && DateTime.UtcNow - startAt > TimeSpan.FromMinutes(2))
+                    throw new PterodactylException("Сервер на панели не запустился за 2 минуты. Проверьте консоль сервера в панели.");
+                if (started && st == "starting" && DateTime.UtcNow - startAt > TimeSpan.FromMinutes(_o.StartTimeoutMinutes + _opt.TimeoutMinutes))
+                    throw new PterodactylException("Сервер слишком долго запускается.");
+
+                // The plugin's last word also lands in a file, in case the console missed it.
+                if (!statusSeen && started && DateTime.UtcNow - lastFileCheck > TimeSpan.FromSeconds(15))
                 {
-                    lastPoll = DateTime.UtcNow;
-                    st = (await _c.ResourcesAsync(ct)).State;
-                    // The plugin's last word also lands in a file, in case the console missed it.
-                    if (!statusSeen && started && (await _c.ListAsync(Abs(Out), ct)).Any(f => f.Name == "status.txt"))
+                    lastFileCheck = DateTime.UtcNow;
+                    if ((await _c.ListAsync(Abs(Out), ct)).Any(f => f.Name == "status.txt"))
                     {
                         statusSeen = true;
                         var s = (await _c.ReadTextAsync($"{Abs(Out)}/status.txt", ct)).Trim();
                         observer.OnLine(s == "failed" ? "[FlameMaps] export failed (status.txt)" : "[FlameMaps] stage: " + s);
                     }
                 }
-                if (st != lastState) { Note("состояние: " + st); lastState = st; }
-                if (st is "starting" or "running" or "stopping") started = true;
-                if (started && st == "offline") break;
-                if (!started && DateTime.UtcNow - startAt > TimeSpan.FromMinutes(2))
-                    throw new PterodactylException("Сервер на панели не запустился за 2 минуты. Проверьте консоль сервера в панели.");
-                if (started && st == "starting" && DateTime.UtcNow - startAt > TimeSpan.FromMinutes(_o.StartTimeoutMinutes + _opt.TimeoutMinutes))
-                    throw new PterodactylException("Сервер слишком долго запускается.");
 
                 var v = await observer.TickAsync();
                 if (v == RunVerdict.Kill && killAt == null) { Note("принудительная остановка"); await _c.PowerAsync("kill", ct); killAt = DateTime.UtcNow; }
@@ -472,7 +524,7 @@ public sealed class PterodactylGameServer : IGameServer
                 if (stopAt != null && killAt == null && DateTime.UtcNow - stopAt > TimeSpan.FromSeconds(90)) { await _c.PowerAsync("kill", ct); killAt = DateTime.UtcNow; }
                 if (killAt != null && DateTime.UtcNow - killAt > TimeSpan.FromSeconds(60)) break;
             }
-            if (console != null) while (console.Lines.TryRead(out var line)) { log.WriteLine(line); observer.OnLine(line); }
+            Drain();
             return "сервер на панели выключен";
         }
         catch (OperationCanceledException)
