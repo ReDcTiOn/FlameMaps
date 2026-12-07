@@ -31,6 +31,9 @@ dotnet run --project src/FlameMaps.Web
 
 ## Продакшен: Docker на VPS + Pterodactyl + Cloudflare
 
+Пошагово для VPS, где уже работает FlameBot (Caddy, пользователь `flamebot`): [docs/DEPLOY.md](docs/DEPLOY.md).
+Ниже — общий вариант.
+
 Сайт (`maps.flamerust.gg`) крутится в Docker на VPS, а карты генерирует сервер Rust на панели Pterodactyl v1:
 сервис управляет им через клиентский API панели.
 
