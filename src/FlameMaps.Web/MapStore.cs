@@ -690,6 +690,12 @@ public sealed class MapStore
                     job.PublicId = MapJob.NewPublicId();
                     File.WriteAllText(file, JsonSerializer.Serialize(job, Json));
                 }
+                // Maps with generator settings made in one pass before they got level links: give them one now.
+                if (job.Status == JobStatus.Done && job.Lighten != null && job.MapFile != null && job.LevelToken == null)
+                {
+                    job.LevelToken = MapJob.NewPublicId() + MapJob.NewPublicId();
+                    File.WriteAllText(file, JsonSerializer.Serialize(job, Json));
+                }
                 if (job.Status == JobStatus.Done && job.Summary == null)
                 {
                     var dir = Path.GetDirectoryName(file)!;
