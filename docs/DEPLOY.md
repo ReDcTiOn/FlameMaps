@@ -82,6 +82,13 @@ sudo journalctl -u caddy -f      # ждём «certificate obtained successfully�
 правило WAF (Security → WAF → Custom rules): `URI Path starts with /internal/level/` → **Skip** (все проверки).
 Ссылка защищена секретным токеном задачи, обычным посетителям она не видна.
 
+**Эта же ссылка — для `server.levelurl` ваших игровых серверов** (страница карты показывает готовый конфиг).
+По ней карту скачивает и каждый игрок при первом заходе: 40–100 МБ на человека. Чтобы этот трафик отдавал
+Cloudflare, а не VPS, включите кэш: **Caching → Cache Rules → Create rule** — `URI Path starts with /internal/level/` →
+**Eligible for cache**, Edge TTL — «Use cache-control header if present» (сайт отдаёт `max-age` на год: по одной ссылке
+файл никогда не меняется, после «Заново» у карты новая ссылка). Проверка: второй
+`curl -sI https://maps.flamerust.gg/internal/level/<токен>.map | grep -i cf-cache-status` должен показать `HIT`.
+
 ## 4. Проверка
 
 1. `https://maps.flamerust.gg` — нейтральная заглушка (так и должно быть без входа).

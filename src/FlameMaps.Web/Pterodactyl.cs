@@ -47,7 +47,9 @@ public sealed class PterodactylClient
     {
         _o = o;
         _api = http.CreateClient("pterodactyl");
-        _api.BaseAddress = new Uri(o.PanelUrl.TrimEnd('/') + $"/api/client/servers/{o.ServerId}/");
+        // Not configured yet: the site still starts (the status bar says what is missing), every panel call fails.
+        if (o.Configured && Uri.TryCreate(o.PanelUrl.Trim().TrimEnd('/') + $"/api/client/servers/{o.ServerId.Trim()}/", UriKind.Absolute, out var baseUri))
+            _api.BaseAddress = baseUri;
         _api.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", o.ApiKey);
         _api.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         _plain = http.CreateClient("pterodactyl-files");
@@ -55,6 +57,8 @@ public sealed class PterodactylClient
 
     private async Task<JsonNode?> SendAsync(HttpMethod method, string path, HttpContent? body, CancellationToken ct)
     {
+        if (_api.BaseAddress == null)
+            throw new PterodactylException("Панель не настроена: проверьте PTERODACTYL_URL, PTERODACTYL_API_KEY и PTERODACTYL_SERVER_ID в .env.");
         using var req = new HttpRequestMessage(method, path) { Content = body };
         HttpResponseMessage resp;
         try { resp = await _api.SendAsync(req, ct); }
@@ -134,6 +138,7 @@ public sealed class PterodactylClient
 
     public async Task<string> ReadTextAsync(string file, CancellationToken ct)
     {
+        if (_api.BaseAddress == null) throw new PterodactylException("Панель не настроена.");
         using var req = new HttpRequestMessage(HttpMethod.Get, "files/contents?file=" + Q(file));
         using var resp = await _api.SendAsync(req, ct);
         if (!resp.IsSuccessStatusCode) throw new PterodactylException($"Не удалось прочитать {file} ({(int)resp.StatusCode}).");

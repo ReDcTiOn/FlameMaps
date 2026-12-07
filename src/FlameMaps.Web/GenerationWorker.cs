@@ -197,6 +197,15 @@ public sealed class GenerationWorker : BackgroundService
             }
 
             // Pass 1: generate the seed, let the plugin edit the world and save it as a new .map.
+            // The old level link may sit in game servers' server.levelurl (and in Cloudflare's cache): it stops working
+            // now, and the new map gets a link of its own after pass 1, so one link never serves two different files.
+            if (job.LevelToken != null || job.MapFile != null)
+            {
+                job.LevelToken = null;
+                job.MapFile = null;
+                job.MapFileBytes = null;
+                _store.Save(job);
+            }
             var lightPath = Path.Combine(outDir, lightName);
             File.Delete(lightPath);
             var pass1Spec = Procedural(job, gen, genArgs, outDir);

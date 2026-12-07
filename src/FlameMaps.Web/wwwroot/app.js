@@ -276,7 +276,12 @@ const mapLabel = (m) => (isCustom(m) ? `${m.name || 'карта'}${m.size ? ` ·
 const sizeTxt = (m) => m.size || '—';
 const sizeM = (m) => (m.size ? `${m.size} м` : 'размер после обработки');
 const kindTxt = (m) => (isCustom(m) ? 'Загруженная карта' : isLight(m) ? 'Процедурная карта со своими настройками' : 'Процедурная карта');
-const cfgText = (m) => (needsLevelUrl(m) ? `server.levelurl "https://ваш-хостинг/${m.mapFile || 'map.map'}"` : `server.seed ${m.seed}\nserver.worldsize ${m.size}`);
+// The map's own download link on this site (uploaded and edited maps, panel generator with a public address);
+// null when the server cannot hand it out, then the admin hosts the .map elsewhere.
+const levelUrl = (m) => (state.status?.levelBase && m.levelToken && m.mapFile
+  ? `${state.status.levelBase}/internal/level/${encodeURIComponent(m.levelToken)}.map` : null);
+const levelUrlOrPlaceholder = (m) => levelUrl(m) || `https://ваш-хостинг/${m.mapFile || 'map.map'}`;
+const cfgText = (m) => (needsLevelUrl(m) ? `server.levelurl "${levelUrlOrPlaceholder(m)}"` : `server.seed ${m.seed}\nserver.worldsize ${m.size}`);
 
 /* ---------- Routing ---------- */
 function parseRoute() {
@@ -2098,8 +2103,11 @@ function overviewTab(job, meta) {
     </div>` : `
     ${isLight(job) ? '<div id="lgReport"></div>' : ''}
     ${needsLevelUrl(job)
-      ? `<div class="cfg"><b>server.levelurl</b> "https://ваш-хостинг/${esc(job.mapFile || 'map.map')}"<button type="button" data-act="copycfg" title="Скопировать" aria-label="Скопировать конфиг">${icon('copy')}</button></div>
-         <p class="muted-p">${isLight(job) ? 'Карта со своими настройками — отдельный файл' : 'Загруженная карта'}: ставится на сервер через server.levelurl — выложите .map на хостинг с прямой ссылкой.</p>`
+      ? `<div class="cfg"><b>server.levelurl</b> "${esc(levelUrlOrPlaceholder(job))}"<button type="button" data-act="copycfg" title="Скопировать" aria-label="Скопировать конфиг">${icon('copy')}</button></div>
+         <p class="muted-p">${isLight(job) ? 'Карта со своими настройками — отдельный файл' : 'Загруженная карта'}: ставится на сервер через server.levelurl.
+           ${levelUrl(job)
+             ? 'Ссылка ведёт на этот сайт: по ней карту скачивают игровой сервер и каждый игрок. Не делитесь ею до вайпа. После «Заново» ссылка сменится.'
+             : 'Выложите .map на хостинг с прямой ссылкой.'}</p>`
       : `<div class="cfg"><b>server.seed</b> ${meta.seed}\n<b>server.worldsize</b> ${meta.size}<button type="button" data-act="copycfg" title="Скопировать" aria-label="Скопировать конфиг">${icon('copy')}</button></div>`}
     <div class="actions">
       <button class="btn green wide" data-act="share">${icon('link')}Поделиться с игроками</button>

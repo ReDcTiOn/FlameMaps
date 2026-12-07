@@ -200,8 +200,23 @@ app.MapGet("/internal/level/{token}.map", (HttpContext ctx, string token) =>
     var j = store.GetByLevelToken(token);
     if (j?.MapFile == null) return Results.NotFound();
     var path = Path.Combine(store.Folder(j.Id), j.MapFile);
-    return File.Exists(path) ? Results.File(path, "application/octet-stream", enableRangeProcessing: true) : Results.NotFound();
+    if (!File.Exists(path)) return Results.NotFound();
+    // The same link also goes into game servers' server.levelurl, and every player downloads the map from it. A token
+    // always means the same file (a regenerated map gets a new one), so Cloudflare may keep it for good.
+    ctx.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+    return Results.File(path, "application/octet-stream", enableRangeProcessing: true);
 }).ExcludeFromDescription();
+
+// Where game servers and players can download a level from this site: the public address, only with a panel generator
+// (with a local RustDedicated the level link answers on this machine only).
+string? PublicLevelBase()
+{
+    if (!opt.UsePterodactyl) return null;
+    foreach (var c in new[] { app.Configuration["Auth:PublicBaseUrl"], opt.LevelBaseUrl })
+        if (Uri.TryCreate(c?.Trim(), UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && !u.IsLoopback)
+            return c!.Trim().TrimEnd('/');
+    return null;
+}
 
 // Shared map links: /m/{publicId} serves the same page, which switches into read-only viewer mode.
 app.MapFallbackToFile("m/{publicId}", "index.html", uiFiles);
@@ -221,6 +236,7 @@ api.MapGet("/status", async (CancellationToken ct) =>
         queued = store.All.Count(j => j.Status == JobStatus.Queued),
         serverRamBytes = s.RamUsed,
         totalRamBytes = s.RamTotal,
+        levelBase = PublicLevelBase(),
     };
 });
 
