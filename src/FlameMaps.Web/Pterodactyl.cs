@@ -88,7 +88,10 @@ public sealed class PterodactylClient
     public async Task<(string State, long Memory)> ResourcesAsync(CancellationToken ct)
     {
         var a = (await SendAsync(HttpMethod.Get, "resources", null, ct))!["attributes"]!;
-        return (a["current_state"]?.GetValue<string>() ?? "offline", a["resources"]?["memory_bytes"]?.GetValue<long>() ?? 0);
+        var state = a["current_state"]?.GetValue<string>() ?? "offline";
+        // Panel v2 answers "stopped" when Wings reported no state: the same as offline here.
+        if (state == "stopped") state = "offline";
+        return (state, a["resources"]?["memory_bytes"]?.GetValue<long>() ?? 0);
     }
 
     public Task PowerAsync(string signal, CancellationToken ct) => SendAsync(HttpMethod.Post, "power", Json(new { signal }), ct);
@@ -195,10 +198,19 @@ public sealed class PterodactylConsole : IAsyncDisposable
         try { await c._ws.ConnectAsync(new Uri(socket), ct); }
         catch (WebSocketException e) { throw new PterodactylException($"Не удалось подключиться к консоли сервера ({socket}): {e.Message}"); }
         c._reader = Task.Run(() => c.ReadLoop(c._cts.Token));
-        await c.SendAsync("auth", token, ct);
-        var done = await Task.WhenAny(c._authed.Task, Task.Delay(TimeSpan.FromSeconds(20), ct));
-        if (done != c._authed.Task) throw new PterodactylException("Консоль сервера не приняла авторизацию (websocket).");
-        return c;
+        try
+        {
+            await c.SendAsync("auth", token, ct);
+            var done = await Task.WhenAny(c._authed.Task, Task.Delay(TimeSpan.FromSeconds(20), ct));
+            if (done != c._authed.Task) throw new PterodactylException("Консоль сервера не приняла авторизацию (websocket).");
+            await c._authed.Task; // a "jwt error" from Wings ends up here
+            return c;
+        }
+        catch
+        {
+            await c.DisposeAsync();
+            throw;
+        }
     }
 
     private Task SendAsync(string evt, string? arg, CancellationToken ct)
@@ -236,6 +248,9 @@ public sealed class PterodactylConsole : IAsyncDisposable
         switch (evt)
         {
             case "auth success": _authed.TrySetResult(); break;
+            // Wings refused the token (expired, wrong server, no console permission).
+            case "jwt error": _authed.TrySetException(new PterodactylException("Консоль сервера отклонила токен: " + arg)); break;
+            case "daemon error": if (arg != null) _lines.Writer.TryWrite("[Wings] " + arg); break;
             case "status": State = arg; break;
             case "console output":
             case "daemon message":
@@ -431,8 +446,14 @@ public sealed class PterodactylGameServer : IGameServer
             apiOfflineSince ??= DateTime.UtcNow;
             return ("offline", DateTime.UtcNow - apiOfflineSince > TimeSpan.FromSeconds(25));
         }
+        // Panel v2 hands out at most 5 console tokens a minute per server, shared with anyone who has the console open
+        // in a browser: reconnect at most every 15 s and live on the API in between.
+        DateTime lastConnect = DateTime.MinValue;
         async Task ConnectConsoleAsync()
         {
+            if (DateTime.UtcNow - lastConnect < TimeSpan.FromSeconds(15)) return;
+            if (lastConnect != DateTime.MinValue) Note("консоль отключилась, переподключаюсь");
+            lastConnect = DateTime.UtcNow;
             if (console != null) { await console.DisposeAsync(); console = null; }
             try
             {
@@ -490,11 +511,7 @@ public sealed class PterodactylGameServer : IGameServer
             while (true)
             {
                 await Task.Delay(1000, ct);
-                if (console is not { IsOpen: true })
-                {
-                    Note("консоль отключилась, переподключаюсь");
-                    await ConnectConsoleAsync();
-                }
+                if (console is not { IsOpen: true }) await ConnectConsoleAsync();
                 Drain();
 
                 var (st, sure) = await StateAsync();
