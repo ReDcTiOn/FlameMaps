@@ -2089,15 +2089,105 @@ namespace Oxide.Plugins
                     if (Cache != null) { Cache.key = key; Cache.rb = rb; Cache.conv = conv; Cache.biome = biome.ToByteArray(); }
                 }
 
-                // No forest topology where the biome changed (else desert "forests" would grow there), and matching ground.
+                // The repainted land keeps woods: groves of its new biome over part of what was forest, the rest field.
                 var topo = TerrainMeta.TopologyMap;
                 int rt = Res(topo.ToByteArray(), 4);
+                var grove = RegrowRepainted(conv, rb, topo, rt);
+                RetextureSplat((nx, nz) =>
+                {
+                    int t = conv[Math.Min(rb - 1, (int)(nz * rb)) * rb + Math.Min(rb - 1, (int)(nx * rb))];
+                    // Under the groves of forest and tundra the forest floor stays; desert and snow are still retextured.
+                    if ((t == TEMPERATE || t == TUNDRA) && grove[Math.Min(rt - 1, (int)(nz * rt)) * rt + Math.Min(rt - 1, (int)(nx * rt))]) return 0;
+                    return t;
+                });
+            }
+
+            // Share of the repainted land's former forest that stays wooded, by its new biome. The jungle is ~90% forest
+            // markup; neighbouring biomes ~20-30%. Groves of about half keep it wooded (monuments that stood in the jungle
+            // stay among trees) without turning it into one solid forest; desert palms stay sparser.
+            private static readonly Dictionary<int, int> RegrowPct = new Dictionary<int, int> { [TEMPERATE] = 55, [TUNDRA] = 55, [ARCTIC] = 45, [ARID] = 30 };
+
+            // Removing the jungle's forest markup alone left land with neither forest nor field markup (90% of it), where
+            // the server spawns almost nothing: a bare plain. Like the forest cut: clumps from a smooth noise field stay
+            // forest of the new biome (temperate: pine or deciduous patches), the rest becomes field, and a ~10 m edge
+            // (FORESTSIDE) is marked around the groves. The per-biome forest sliders then act on it like on any forest.
+            private bool[] RegrowRepainted(byte[] conv, int rb, TerrainTopologyMap topo, int rt)
+            {
+                var target = new int[rt * rt]; // new biome of a repainted pixel that had forest markup, else 0
+                float mPerPx = TerrainMeta.Size.x / rt;
+                float f1 = mPerPx / 300f, f2 = mPerPx / 80f, f3 = mPerPx / 500f;
+                float ox = (World.Seed % 829) * 1.91f, oz = (World.Seed % 557) * 2.37f;
+                var nval = new float[rt * rt];
+                var byBiome = new Dictionary<int, List<float>>();
                 for (int z = 0; z < rt; z++) for (int x = 0; x < rt; x++)
                 {
-                    int bi = Math.Min(rb - 1, z * rb / rt) * rb + Math.Min(rb - 1, x * rb / rt);
-                    if (conv[bi] != 0) topo.RemoveTopology(x, z, WOODS);
+                    int t = conv[Math.Min(rb - 1, z * rb / rt) * rb + Math.Min(rb - 1, x * rb / rt)];
+                    if (t == 0 || !topo.GetTopology(x, z, WOODS)) continue;
+                    int i = z * rt + x;
+                    target[i] = t;
+                    nval[i] = Mathf.PerlinNoise(ox + x * f1, oz + z * f1) * 0.75f + Mathf.PerlinNoise(oz + x * f2, ox + z * f2) * 0.25f;
+                    List<float> l;
+                    if (!byBiome.TryGetValue(t, out l)) byBiome[t] = l = new List<float>();
+                    l.Add(nval[i]);
                 }
-                RetextureSplat((nx, nz) => conv[Math.Min(rb - 1, (int)(nz * rb)) * rb + Math.Min(rb - 1, (int)(nx * rb))]);
+                var threshold = new Dictionary<int, float>();
+                foreach (var kv in byBiome)
+                {
+                    kv.Value.Sort();
+                    int pct; if (!RegrowPct.TryGetValue(kv.Key, out pct)) pct = 50;
+                    int k = (int)(kv.Value.Count * (100 - pct) / 100.0);
+                    threshold[kv.Key] = k >= kv.Value.Count ? float.MaxValue : kv.Value[Math.Max(0, k)];
+                }
+
+                var grove = new bool[rt * rt];
+                int groves = 0, fields = 0;
+                for (int i = 0; i < target.Length; i++)
+                {
+                    int t = target[i];
+                    if (t == 0) continue;
+                    int x = i % rt, z = i / rt;
+                    topo.RemoveTopology(x, z, WOODS);
+                    if (nval[i] >= threshold[t])
+                    {
+                        grove[i] = true; groves++;
+                        // Temperate woods are pine (FOREST) or deciduous (ALT) in large patches; elsewhere FOREST.
+                        bool deciduous = t == TEMPERATE && Mathf.PerlinNoise(oz + x * f3, ox + z * f3) > 0.5f;
+                        topo.AddTopology(x, z, deciduous ? ALT : FOREST);
+                    }
+                    else { topo.AddTopology(x, z, FIELD); fields++; }
+                }
+
+                // Edge band: grove pixels within ~10 m of the new field become forest edge (core FOREST → FORESTSIDE,
+                // deciduous ALT + FORESTSIDE), as the generator marks its own forests.
+                const int band = 5;
+                var dist = new int[rt * rt];
+                var front = new Queue<int>();
+                for (int i = 0; i < dist.Length; i++)
+                {
+                    dist[i] = int.MaxValue;
+                    if (target[i] != 0 && !grove[i]) { dist[i] = 0; front.Enqueue(i); }
+                }
+                int edge = 0;
+                while (front.Count > 0)
+                {
+                    int i = front.Dequeue();
+                    if (dist[i] >= band) continue;
+                    int x = i % rt, z = i / rt;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        int nx = x + (k == 0 ? -1 : k == 1 ? 1 : 0), nz = z + (k == 2 ? -1 : k == 3 ? 1 : 0);
+                        if (nx < 0 || nz < 0 || nx >= rt || nz >= rt) continue;
+                        int n = nz * rt + nx;
+                        if (!grove[n] || dist[n] != int.MaxValue) continue;
+                        dist[n] = dist[i] + 1;
+                        if (topo.GetTopology(nx, nz, FOREST)) topo.RemoveTopology(nx, nz, FOREST);
+                        topo.AddTopology(nx, nz, FORESTSIDE);
+                        edge++;
+                        front.Enqueue(n);
+                    }
+                }
+                _report["repaintedWoods"] = new Dictionary<string, object> { ["groves"] = groves, ["field"] = fields, ["edge"] = edge };
+                return grove;
             }
 
             private byte[] ComputeRepaint(TerrainBiomeMap biome, int rb)
@@ -2141,8 +2231,13 @@ namespace Oxide.Plugins
                 int keptJ = keepJungle.Count(k => k);
                 int excessJ = _s.jungleMaxPct >= 100 ? 0 : Math.Max(0, jungle - keptJ);
                 var heap = new MinHeap();
+                // Surplus jungle takes the biome of whatever land is nearest: desert, tundra, forest or snow, so it
+                // continues its neighbours instead of becoming a patch of a biome that is not around. Only the legacy
+                // temperate cut needs fronts from desert and tundra alone (temperate cannot turn into temperate).
+                bool temperateSeeds = _s.temperateMaxPct >= 100;
                 for (int i = 0; i < land.Length; i++)
-                    if (land[i] && (dom[i] == ARID || dom[i] == TUNDRA)) { label[i] = (byte)dom[i]; dist[i] = 0; heap.Push(noise(i), i); }
+                    if (land[i] && (dom[i] == ARID || dom[i] == TUNDRA || dom[i] == ARCTIC || temperateSeeds && dom[i] == TEMPERATE))
+                    { label[i] = (byte)dom[i]; dist[i] = 0; heap.Push(noise(i), i); }
                 // A world config without desert and tundra: surplus jungle turns into plain (forest-less) temperate land.
                 if (heap.Count == 0)
                     for (int i = 0; i < land.Length; i++)
@@ -2535,7 +2630,7 @@ namespace Oxide.Plugins
                 private void Swap(int a, int b) { var tp = _p[a]; _p[a] = _p[b]; _p[b] = tp; var tv = _v[a]; _v[a] = _v[b]; _v[b] = tv; }
             }
 
-            // target: ARID → grass/forest become sand; TUNDRA or TEMPERATE (forest cut) → forest floor becomes grass.
+            // target: ARID → grass/forest become sand; ARCTIC → snow; TUNDRA or TEMPERATE (forest cut) → forest floor becomes grass.
             private static void RetextureSplat(Func<float, float, int> targetAt)
             {
                 var splat = TerrainMeta.SplatMap;
@@ -2553,6 +2648,7 @@ namespace Oxide.Plugins
                         float green = grass + forest;
                         sand += green * (1f - keep); grass = green * keep; forest = 0;
                     }
+                    else if (t == ARCTIC) { snow += grass + forest; grass = 0; forest = 0; }
                     else { grass += forest; forest = 0; }
                     splat.SetSplatRaw(x, z, new Vector4(dirt, snow, sand, rock), new Vector4(grass, forest, stones, gravel), 1f);
                 }
